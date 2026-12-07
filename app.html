@@ -550,7 +550,7 @@ input[type=number]::-webkit-inner-spin-button{display:none}
   <div class="r"><span>Studio lights</span><div class="chips" id="rStudio"><button data-st="1" class="on">On</button><button data-st="0">Off</button></div></div>
   </div>
   <div class="btns"><button class="btn" id="rBack">Back to painting</button><button class="btn" id="rFold">Settings</button><button class="btn" id="rSave">Save</button></div>
-  <div class="hint">Drag to tilt the canvas, pinch to zoom, use the light circle above.</div>
+  <div class="hint">Drag to tilt · pinch to zoom · two fingers to move · double-tap to reset.</div>
 </div>
 
 <div id="sheet" hidden>
@@ -1597,6 +1597,7 @@ uniform float uHDR;
 uniform float uFocus;
 uniform float uAper;
 uniform float uShiftY;
+uniform float uPanX;
 uniform vec2 uWorld;
 uniform float uTexAmp;
 uniform float uTexInf;
@@ -1691,6 +1692,7 @@ void main(){
   } else {
     vec2 ndc = fc / uRes * 2.0 - 1.0;
     ndc.y -= uShiftY;
+    ndc.x -= uPanX;
     rd = normalize(vec3(ndc.x * uTanV * uAsp, ndc.y * uTanV, -1.0));
     float dn = dot(rd, tN);
     float t = -dot(ro, tN) / (abs(dn) > 1e-4 ? dn : 1e-4);
@@ -2617,7 +2619,7 @@ function renderMix(tray){
 }
 
 /* ---------- render mode: tilted canvas, depth of field, bloom, grading ---------- */
-const RS = {on:false, yaw:-0.33, pitch:0.16, zoom:1, aper:0.3, focus:0.4, bloom:0.4, vig:0.45, grain:0.35, exp:1.05, warm:0.25, scene:2, studio:true};
+const RS = {on:false, yaw:-0.33, pitch:0.16, zoom:1, aper:0.3, focus:0.4, bloom:0.4, vig:0.45, grain:0.35, exp:1.05, warm:0.25, scene:2, studio:true, px:0, py:0};
 let RR = null;
 function makeRT(w, h){
   const t = gl.createTexture();
@@ -2668,7 +2670,7 @@ function renderFinal(){
   gl.uniform1f(u.uDist, dist); gl.uniform1f(u.uTanV, tanV); gl.uniform1f(u.uAsp, asp);
   gl.uniform2f(u.uWorld, arC, 1); gl.uniform1f(u.uFocus, dist * (0.6 + RS.focus)); gl.uniform1f(u.uAper, RS.aper);
   gl.uniform1f(u.uBack, RS.scene); gl.uniform1f(u.uStudio, RS.studio ? 1 : 0);
-  gl.uniform1f(u.uShiftY, Math.min(0.6, (rpanel.offsetHeight + 8) / innerHeight));
+  gl.uniform1f(u.uShiftY, Math.min(0.6, (rpanel.offsetHeight + 8) / innerHeight) + RS.py); gl.uniform1f(u.uPanX, RS.px);
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   // 2. bloom: bright pass then two blur rounds
   fullPass(P.bright, RR.A.f, RR.bw, RR.bh, RR.scene.t);
@@ -3265,6 +3267,11 @@ function closeSheet(){
   SHEET_IDS.forEach(id => { const e = document.getElementById(id); if (e) e.hidden = true; });
   ['gear', 'layBtn'].forEach(id => { const b = document.getElementById(id); if (b) b.classList.remove('on'); });
 }
+/* tap on empty space closes any open menu */
+document.addEventListener('pointerdown', e => {
+  if (e.target.closest && e.target.closest('.sheet,#sheet,#tray,#bar,#pstrip,#lmBtn,#lmPop,#confirm,#lightpad,#gpad,#shot,#recBox,#recPill,#mixTop,#mixBar,#stBar,#refBar,#miniPal,#toast,#rpanel,#vpill')) return;
+  closeSheet();
+}, true);
 function openSheet(id, btnId){
   const el = document.getElementById(id), was = !el.hidden;
   closeSheet();
@@ -3507,14 +3514,14 @@ $('#rSave').addEventListener('click', () => {
 });
 [['rAper','aper'],['rFocus','focus'],['rBloom','bloom'],['rVig','vig'],['rGrain','grain'],['rExp','exp'],['rWarm','warm']].forEach(([id, k]) =>
   $('#' + id).addEventListener('input', e => { RS[k] = +e.target.value; dirty = true; }));
-const rptr = new Map(); let pinch0 = 0, zoom0 = 1;
+const rptr = new Map(); let pinch0 = 0, zoom0 = 1, rmid = null;
 const clampN = (v, a, b) => Math.max(a, Math.min(b, v));
 cv.addEventListener('pointerdown', e => {
   if (!RS.on) return;
   e.stopImmediatePropagation();
   rptr.set(e.pointerId, {x:e.clientX, y:e.clientY});
   try { cv.setPointerCapture(e.pointerId); } catch (_) {}
-  if (rptr.size === 2) { const [a, b] = [...rptr.values()]; pinch0 = Math.hypot(a.x - b.x, a.y - b.y); zoom0 = RS.zoom; }
+  if (rptr.size === 2) { const [a, b] = [...rptr.values()]; pinch0 = Math.hypot(a.x - b.x, a.y - b.y); zoom0 = RS.zoom; rmid = {x:(a.x + b.x) / 2, y:(a.y + b.y) / 2}; }
 }, true);
 cv.addEventListener('pointermove', e => {
   if (!RS.on) return;
@@ -3522,10 +3529,16 @@ cv.addEventListener('pointermove', e => {
   const p = rptr.get(e.pointerId); if (!p) return;
   const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
   if (rptr.size === 1) { RS.yaw = clampN(RS.yaw + dx * 0.006, -1.1, 1.1); RS.pitch = clampN(RS.pitch + dy * 0.005, -0.7, 0.9); }
-  else if (rptr.size === 2 && pinch0 > 0) { const [a, b] = [...rptr.values()]; RS.zoom = clampN(zoom0 * Math.hypot(a.x - b.x, a.y - b.y) / pinch0, 0.6, 2.5); }
+  else if (rptr.size === 2 && pinch0 > 0) {
+    const [a, b] = [...rptr.values()]; RS.zoom = clampN(zoom0 * Math.hypot(a.x - b.x, a.y - b.y) / pinch0, 0.6, 2.5);
+    const m = {x:(a.x + b.x) / 2, y:(a.y + b.y) / 2};
+    if (rmid) { RS.px = clampN(RS.px + (m.x - rmid.x) * 2 / innerWidth, -1.6, 1.6); RS.py = clampN(RS.py - (m.y - rmid.y) * 2 / innerHeight, -1.6, 1.6); }
+    rmid = m;
+  }
   dirty = true;
 }, true);
-const endR = e => { if (!RS.on) return; e.stopImmediatePropagation(); rptr.delete(e.pointerId); };
+const endR = e => { if (!RS.on) return; e.stopImmediatePropagation(); rptr.delete(e.pointerId); rmid = null; };
+cv.addEventListener('dblclick', e => { if (!RS.on) return; RS.px = 0; RS.py = 0; RS.zoom = 1; RS.yaw = -0.33; RS.pitch = 0.16; dirty = true; });
 cv.addEventListener('pointerup', endR, true);
 cv.addEventListener('pointercancel', endR, true);
 cv.addEventListener('wheel', e => { if (!RS.on) return; e.preventDefault(); RS.zoom = clampN(RS.zoom * (e.deltaY < 0 ? 1.08 : 0.93), 0.6, 2.5); dirty = true; }, {passive:false});
