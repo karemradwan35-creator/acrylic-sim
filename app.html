@@ -605,6 +605,7 @@ input[type=number]::-webkit-inner-spin-button{display:none}
   <div class="sec">Output</div>
   <div class="r"><span>Recording</span><div class="chips" id="recMode"><button data-m="live">Live</button><button data-m="tl">Timelapse</button></div></div>
   <div class="r"><span>Camera</span><div class="chips wrap" id="recCam"><button data-c="flat">Flat</button><button data-c="orbit">Orbit</button><button data-c="follow">Follow</button><button data-c="action">Action</button><button data-c="blur">Blur</button></div></div>
+  <div class="r"><span>Video look</span><div class="chips" id="recLook"><button data-l="render">Render lighting</button><button data-l="paint">Painting view</button></div></div>
   <div class="r"><span>Camera speed</span><div class="chips" id="recCs"><button data-s="0.5">Slow</button><button data-s="1">Normal</button><button data-s="1.6">Fast</button></div></div>
   <div class="btns"><button class="btn" id="recBtn">Record painting</button><button class="btn" id="save">Save as image</button></div>
   <div class="btns"><button class="btn" id="prjSave">Save project</button><button class="btn" id="prjOpen">Open project</button></div>
@@ -3232,23 +3233,25 @@ document.querySelectorAll('#look button').forEach(b => b.addEventListener('click
 
 /* ---------- screen recording of the painting (the canvas only, like the reference video) ---------- */
 const REC = {on:false, enc:false, mode:'live', cam:'flat', mr:null, chunks:[], mime:'', t0:0, tick:0, blob:null, cv:null, ctx:null, n:0, vt:0, next:0, frames:[], dt:100, fol:{x:0.5, y:0.5}, spd:0};
-REC.cs = 0.5;
-try { REC.cs = parseFloat(localStorage.getItem('acr_reccs') || '0.5') || 0.5; REC.mode = localStorage.getItem('acr_recmode') || 'live'; REC.cam = localStorage.getItem('acr_reccam') || 'flat'; } catch (_) {}
+REC.cs = 0.5; REC.look = 'render';
+try { REC.look = localStorage.getItem('acr_reclook') || 'render'; REC.cs = parseFloat(localStorage.getItem('acr_reccs') || '0.5') || 0.5; REC.mode = localStorage.getItem('acr_recmode') || 'live'; REC.cam = localStorage.getItem('acr_reccam') || 'flat'; } catch (_) {}
 const recPill = $('#recPill'), recBox = $('#recBox'), recVid = $('#recVid');
 function fmtT(ms){ const t = Math.floor(ms / 1000); return String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0'); }
 function syncRecChips(){
   document.querySelectorAll('#recMode button').forEach(b => b.classList.toggle('on', b.dataset.m === REC.mode));
   document.querySelectorAll('#recCam button').forEach(b => b.classList.toggle('on', b.dataset.c === REC.cam));
   document.querySelectorAll('#recCs button').forEach(b => b.classList.toggle('on', parseFloat(b.dataset.s) === REC.cs));
+  document.querySelectorAll('#recLook button').forEach(b => b.classList.toggle('on', b.dataset.l === REC.look));
 }
 document.querySelectorAll('#recMode button').forEach(b => b.addEventListener('click', () => { REC.mode = b.dataset.m; try { localStorage.setItem('acr_recmode', REC.mode); } catch (_) {} syncRecChips(); }));
 document.querySelectorAll('#recCam button').forEach(b => b.addEventListener('click', () => { REC.cam = b.dataset.c; try { localStorage.setItem('acr_reccam', REC.cam); } catch (_) {} syncRecChips(); }));
 document.querySelectorAll('#recCs button').forEach(b => b.addEventListener('click', () => { REC.cs = parseFloat(b.dataset.s); try { localStorage.setItem('acr_reccs', String(REC.cs)); } catch (_) {} syncRecChips(); }));
+document.querySelectorAll('#recLook button').forEach(b => b.addEventListener('click', () => { REC.look = b.dataset.l; try { localStorage.setItem('acr_reclook', REC.look); } catch (_) {} syncRecChips(); }));
 syncRecChips();
 const recSleep = ms => new Promise(r => setTimeout(r, ms));
 // source rectangle (device px, top-left origin) of what the video shows
 function recSrc(){
-  if (REC.cam === 'flat' && !RS.on && !STUDY.on && !MX.on) {
+  if (REC.cam === 'flat' && REC.look === 'paint' && !RS.on && !STUDY.on && !MX.on) {
     const m = 6 * dpr;
     const x = Math.max(0, rectDev[0] - m), yb = Math.max(0, rectDev[1] - m);
     const w = Math.min(cv.width - x, rectDev[2] + 2 * m), h = Math.min(cv.height - yb, rectDev[3] + 2 * m);
@@ -3261,7 +3264,8 @@ function recCamRender(){
   const o = {yaw:RS.yaw, pitch:RS.pitch, zoom:RS.zoom, px:RS.px, py:RS.py, aper:RS.aper, bloom:RS.bloom, fol:RS.fol, rec:RS.rec};
   let yaw = o.yaw, pitch = o.pitch, zoom = 1, aper = o.aper, bloom = o.bloom, fol = null;
   const intro = Math.min(1, vt / 2.5), ease = intro * intro * (3 - 2 * intro);
-  if (c === 'orbit') { yaw = 0.65 * Math.cos(a); pitch = 0.3 + 0.17 * Math.sin(a); zoom = 1.0 + 0.1 * ease; }
+  if (c === 'flat') { yaw = 0; pitch = 0; zoom = 1.3; aper = 0; fol = null; }
+  else if (c === 'orbit') { yaw = 0.65 * Math.cos(a); pitch = 0.3 + 0.17 * Math.sin(a); zoom = 1.0 + 0.1 * ease; }
   else if (c === 'follow') { yaw = -0.16 + 0.12 * Math.sin(vt * 0.4); pitch = 0.3 + 0.05 * Math.sin(vt * 0.3); zoom = 1.2 + 0.5 * ease; fol = REC.fol; }
   else if (c === 'action') { yaw = 0.7 * Math.cos(vt * 0.9); pitch = 0.32 + 0.22 * Math.sin(vt * 0.7); zoom = (1.2 + 0.3 * ease) + 0.7 * REC.spd + 0.1 * Math.sin(vt * 1.3); fol = REC.fol; }
   else if (c === 'blur') { yaw = 0.25 * Math.sin(vt * 0.5); pitch = 0.4 + 0.08 * Math.sin(vt * 0.35); zoom = 1.3 + 0.7 * ease; fol = REC.fol; aper = 0.95; bloom = 0.7; }
@@ -3280,12 +3284,13 @@ function recFrame(){
     REC.spd = REC.spd * 0.95 + 0.05 * Math.min(1, Math.hypot(dx, dy) * 8);
   }
   const live = !(RS.on || STUDY.on || MX.on);
-  if (REC.cam !== 'flat' && live) recCamRender(); else render();
+  const cine = live && (REC.cam !== 'flat' || REC.look === 'render');
+  if (cine) recCamRender(); else render();
   const [sx, sy, sw, sh] = recSrc(), ctx = REC.ctx, W = REC.cv.width, H = REC.cv.height;
   const sc = Math.min(W / sw, H / sh), dw = sw * sc, dh = sh * sc;
   ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
   ctx.drawImage(cv, sx, sy, sw, sh, (W - dw) / 2, (H - dh) / 2, dw, dh);
-  if (REC.cam !== 'flat' && live) render();   // put the normal view back on screen
+  if (cine) render();   // put the normal view back on screen
   REC.n++; REC.vt += 1 / 30;
   if (REC.mode === 'tl') {
     const ent = {b:null}; REC.frames.push(ent);
@@ -3316,7 +3321,7 @@ function startRec(){
   try {
     const [, , sw, sh] = recSrc(), long = 960, sc = Math.min(1, long / Math.max(sw, sh));
     const c = document.createElement('canvas');
-    if (REC.cam === 'flat') { c.width = Math.max(2, Math.round(sw * sc / 2) * 2); c.height = Math.max(2, Math.round(sh * sc / 2) * 2); }
+    if (REC.cam === 'flat' && REC.look === 'paint') { c.width = Math.max(2, Math.round(sw * sc / 2) * 2); c.height = Math.max(2, Math.round(sh * sc / 2) * 2); }
     else { const s2 = long / Math.max(cv.width, cv.height); c.width = Math.max(2, Math.round(cv.width * s2 / 2) * 2); c.height = Math.max(2, Math.round(cv.height * s2 / 2) * 2); }
     REC.cv = c; REC.ctx = c.getContext('2d');
     REC.ctx.fillStyle = '#000'; REC.ctx.fillRect(0, 0, c.width, c.height);
