@@ -462,6 +462,22 @@ input[type=number]::-webkit-inner-spin-button{display:none}
 #favSheet .ft.fav::after{content:"★";position:absolute;top:3px;inset-inline-end:6px;font-size:12px;color:#f2d79b}
 #hoverIcon{position:fixed;left:0;top:0;will-change:transform;z-index:25;pointer-events:none;width:34px;height:34px;border-radius:50%;display:none;place-items:center;background:var(--panel);border:1px solid var(--line);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);box-shadow:0 4px 14px rgba(0,0,0,.4)}
 #hoverIcon svg{width:20px;height:20px;stroke:var(--cc,#fff);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+
+/* ---- settings chips: full labels, wrap instead of truncating ---- */
+#sheet .chips,.sheet .chips{flex-wrap:wrap}
+#sheet .chips button,.sheet .chips button{overflow:visible;text-overflow:clip;flex:1 1 auto;min-width:max-content;padding:0 10px}
+/* ---- light theme: stronger glass so text stays readable ---- */
+:root[data-theme="light"]{--panel:rgba(30,34,42,.76);--panel-2:rgba(255,255,255,.12);--panel-3:rgba(255,255,255,.2);--line:rgba(255,255,255,.26)}
+@media (prefers-color-scheme: light){:root:not([data-theme="dark"]):not([data-theme="light"]) #bar,:root:not([data-theme="dark"]):not([data-theme="light"]) #sheet,:root:not([data-theme="dark"]):not([data-theme="light"]) .sheet,:root:not([data-theme="dark"]):not([data-theme="light"]) #tray{--panel:rgba(30,34,42,.76);--panel-2:rgba(255,255,255,.12);--panel-3:rgba(255,255,255,.2);--line:rgba(255,255,255,.26);--ink:#fff;--muted:rgba(255,255,255,.75);color:#fff}}
+.btn.danger,#sheet .danger,.sheet .danger{color:#ff9d92}
+/* ---- chromatic aberration on the glass interface (strength set in Settings) ---- */
+:root{--ca:0.6}
+#bar,#pstrip,#tray,#sheet,.sheet,#colorSheet,#infoSheet,#stBar,#refBar,#toast,#vpill,#rpanel,#mixBar,#mixTop .mtbar,#confirm .cbox,#miniPal,#recPill,#lmBtn,#lmPop{
+  text-shadow:calc(var(--ca) * -0.7px) 0 rgba(255,60,90,calc(var(--ca) * .8)),calc(var(--ca) * 0.7px) 0 rgba(60,150,255,calc(var(--ca) * .8));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.38),inset 0 0 0 1px rgba(255,255,255,.06),
+    inset calc(var(--ca) * 2px) 0 0 -1px rgba(255,70,100,calc(var(--ca) * .5)),inset calc(var(--ca) * -2px) 0 0 -1px rgba(70,160,255,calc(var(--ca) * .5)),
+    calc(var(--ca) * -1.5px) 0 0 rgba(255,70,100,calc(var(--ca) * .3)),calc(var(--ca) * 1.5px) 0 0 rgba(70,160,255,calc(var(--ca) * .3)),0 12px 36px rgba(0,0,0,.32)}
+#bar svg,#pstrip svg,#tray svg,.sheet svg,#sheet svg{filter:drop-shadow(calc(var(--ca) * -0.7px) 0 rgba(255,60,90,calc(var(--ca) * .8))) drop-shadow(calc(var(--ca) * 0.7px) 0 rgba(60,150,255,calc(var(--ca) * .8)))}
 </style>
 </head>
 <body>
@@ -584,6 +600,8 @@ input[type=number]::-webkit-inner-spin-button{display:none}
   <div class="r"><span>Acrylic drying</span><div class="chips" id="dry"><button data-dry="0">None</button><button data-dry="90" class="on">Slow</button><button data-dry="25">Fast</button></div></div>
   <div class="r"><span>Paper wetness</span><div class="chips" id="wt"><button data-wt="8">Short</button><button data-wt="16" class="on">Medium</button><button data-wt="34">Long</button></div></div>
   <div class="btns"><button class="btn" id="dryNow">Dry now</button><button class="btn" id="tiltW">Water by tilt</button></div>
+  <div class="sec">Interface</div>
+  <div class="r"><span>Glass fringe</span><div class="chips" id="caChips"><button data-ca="0">Off</button><button data-ca="0.6">Subtle</button><button data-ca="1.2">Strong</button></div></div>
   <div class="sec">Output</div>
   <div class="r"><span>Recording</span><div class="chips" id="recMode"><button data-m="live">Live</button><button data-m="tl">Timelapse</button></div></div>
   <div class="r"><span>Camera</span><div class="chips wrap" id="recCam"><button data-c="flat">Flat</button><button data-c="orbit">Orbit</button><button data-c="follow">Follow</button><button data-c="action">Action</button><button data-c="blur">Blur</button></div></div>
@@ -3353,6 +3371,12 @@ $('#recShare').addEventListener('click', async () => {
   } catch (e) { if (e && e.name !== 'AbortError') toast('Use Download to save the video.', 3600); }
 });
 
+(function(){
+  let v = '0.6'; try { v = localStorage.getItem('acr_ca') || '0.6'; } catch (_) {}
+  const set = x => { v = x; document.documentElement.style.setProperty('--ca', x); document.querySelectorAll('#caChips button').forEach(b => b.classList.toggle('on', b.dataset.ca === x)); try { localStorage.setItem('acr_ca', x); } catch (_) {} };
+  document.querySelectorAll('#caChips button').forEach(b => b.addEventListener('click', () => set(b.dataset.ca)));
+  set(v);
+})();
 if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) { try { navigator.serviceWorker.register('sw.js').catch(() => {}); } catch (_) {} }
 /* ---------- project save: autosave on this device + save/open a project file ---------- */
 const _f32 = new Float32Array(1), _u32 = new Uint32Array(_f32.buffer);
