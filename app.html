@@ -470,6 +470,21 @@ input[type=number]::-webkit-inner-spin-button{display:none}
 :root[data-theme="light"]{--panel:rgba(30,34,42,.76);--panel-2:rgba(255,255,255,.12);--panel-3:rgba(255,255,255,.2);--line:rgba(255,255,255,.26)}
 @media (prefers-color-scheme: light){:root:not([data-theme="dark"]):not([data-theme="light"]) #bar,:root:not([data-theme="dark"]):not([data-theme="light"]) #sheet,:root:not([data-theme="dark"]):not([data-theme="light"]) .sheet,:root:not([data-theme="dark"]):not([data-theme="light"]) #tray{--panel:rgba(30,34,42,.76);--panel-2:rgba(255,255,255,.12);--panel-3:rgba(255,255,255,.2);--line:rgba(255,255,255,.26);--ink:#fff;--muted:rgba(255,255,255,.75);color:#fff}}
 .btn.danger,#sheet .danger,.sheet .danger{color:#ff9d92}
+
+#recFab{position:fixed;top:calc(env(safe-area-inset-top,0px) + 8px);inset-inline-end:64px;width:44px;height:44px;border-radius:50%;border:1px solid rgba(255,255,255,.38);background:rgba(0,0,0,.26);color:#fff;display:grid;place-items:center;padding:0;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);z-index:30}
+#recFab svg{width:22px;height:22px}
+#recFab .rd{opacity:0}
+#recFab.rec{color:#ff6b61;border-color:rgba(255,107,97,.8)}
+#recFab.rec .rd{opacity:1;animation:rdp 1s infinite}
+@keyframes rdp{50%{opacity:.25}}
+#recFab.open{background:rgba(212,176,106,.28);border-color:rgba(212,176,106,.8);color:#f2d79b}
+#recPanel{position:fixed;top:calc(env(safe-area-inset-top,0px) + 60px);inset-inline-end:8px;width:min(310px,calc(100vw - 16px));padding:10px 12px 12px;border-radius:18px;background:var(--panel);border:1px solid var(--line);color:var(--ink);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);z-index:32;display:flex;flex-direction:column;gap:7px}
+#recPanel[hidden]{display:none}
+#recPanel .rp-t{font-size:11px;font-weight:700;color:var(--muted);letter-spacing:.04em;text-transform:uppercase}
+#recPanel .r{display:grid;grid-template-columns:84px minmax(0,1fr);gap:8px;align-items:center;font-size:12.5px;font-weight:500}
+#recPanel .chips{flex-wrap:wrap}
+#recPanel .chips button{overflow:visible;text-overflow:clip;flex:1 1 auto;min-width:max-content;padding:0 9px}
+#recPanel #recBtn{margin-top:4px;width:100%;background:rgba(255,107,97,.25);box-shadow:inset 0 0 0 1px rgba(255,107,97,.6)}
 /* ---- chromatic aberration on the glass interface (strength set in Settings) ---- */
 :root{--ca:0.6}
 #bar,#pstrip,#tray,#sheet,.sheet,#colorSheet,#infoSheet,#stBar,#refBar,#toast,#vpill,#rpanel,#mixBar,#mixTop .mtbar,#confirm .cbox,#miniPal,#recPill,#lmBtn,#lmPop{
@@ -485,6 +500,15 @@ input[type=number]::-webkit-inner-spin-button{display:none}
 <div id="sat"></div>
 <div id="ring"></div>
 <div id="lightpad" aria-label="Light direction"><div id="sun"></div></div>
+<button id="recFab" aria-label="Recording settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6.5" width="12.5" height="11" rx="2.5"/><path d="M15 10.5l6-3.5v10l-6-3.5z"/><circle class="rd" cx="8.7" cy="12" r="1.7" fill="currentColor" stroke="none"/></svg></button>
+<div id="recPanel" hidden>
+<div class="rp-t">Video recording</div>
+  <div class="r"><span>Recording</span><div class="chips" id="recMode"><button data-m="live">Live</button><button data-m="tl">Timelapse</button></div></div>
+  <div class="r"><span>Camera</span><div class="chips wrap" id="recCam"><button data-c="flat">Flat</button><button data-c="orbit">Orbit</button><button data-c="follow">Follow</button><button data-c="action">Action</button><button data-c="blur">Blur</button></div></div>
+  <div class="r"><span>Video look</span><div class="chips" id="recLook"><button data-l="render">Render lighting</button><button data-l="paint">Painting view</button></div></div>
+  <div class="r"><span>Camera speed</span><div class="chips" id="recCs"><button data-s="0.5">Slow</button><button data-s="1">Normal</button><button data-s="1.6">Fast</button></div></div>
+<button class="btn" id="recBtn">Start recording</button>
+</div>
 <button id="lmBtn" aria-label="Lighting mode">Studio</button>
 <div id="lmPop" hidden></div>
 <div id="gpad" hidden aria-label="Water flow direction"><div id="gdot"></div></div>
@@ -603,11 +627,7 @@ input[type=number]::-webkit-inner-spin-button{display:none}
   <div class="sec">Interface</div>
   <div class="r"><span>Glass fringe</span><div class="chips" id="caChips"><button data-ca="0">Off</button><button data-ca="0.6">Subtle</button><button data-ca="1.2">Strong</button></div></div>
   <div class="sec">Output</div>
-  <div class="r"><span>Recording</span><div class="chips" id="recMode"><button data-m="live">Live</button><button data-m="tl">Timelapse</button></div></div>
-  <div class="r"><span>Camera</span><div class="chips wrap" id="recCam"><button data-c="flat">Flat</button><button data-c="orbit">Orbit</button><button data-c="follow">Follow</button><button data-c="action">Action</button><button data-c="blur">Blur</button></div></div>
-  <div class="r"><span>Video look</span><div class="chips" id="recLook"><button data-l="render">Render lighting</button><button data-l="paint">Painting view</button></div></div>
-  <div class="r"><span>Camera speed</span><div class="chips" id="recCs"><button data-s="0.5">Slow</button><button data-s="1">Normal</button><button data-s="1.6">Fast</button></div></div>
-  <div class="btns"><button class="btn" id="recBtn">Record painting</button><button class="btn" id="save">Save as image</button></div>
+  <div class="btns"><button class="btn" id="save">Save as image</button></div>
   <div class="btns"><button class="btn" id="prjSave">Save project</button><button class="btn" id="prjOpen">Open project</button></div>
   <p id="autoNote" style="margin:2px 2px 0;font-size:12px;opacity:.65">Your painting is saved automatically on this device.</p>
   <input type="file" id="prjFile" accept=".acrp,application/octet-stream" hidden>
@@ -3366,7 +3386,9 @@ function stopRec(){
   else if (REC.mr && REC.mr.state !== 'inactive') REC.mr.stop();
 }
 
-$('#recBtn').addEventListener('click', () => { if (REC.on) stopRec(); else startRec(); });
+$('#recFab').addEventListener('click', e => { e.stopPropagation(); const rp = $('#recPanel'); rp.hidden = !rp.hidden; $('#recFab').classList.toggle('open', !rp.hidden); $('#lmPop').hidden = true; });
+setInterval(() => { $('#recFab').classList.toggle('rec', REC.on); }, 400);
+$('#recBtn').addEventListener('click', () => { $('#recPanel').hidden = true; $('#recFab').classList.remove('open'); if (REC.on) stopRec(); else startRec(); });
 recPill.addEventListener('click', stopRec);
 $('#recClose').addEventListener('click', () => { recBox.hidden = true; recVid.pause(); });
 $('#recDl').addEventListener('click', () => {
@@ -3518,7 +3540,8 @@ function closeSheet(){
 }
 /* tap on empty space closes any open menu */
 document.addEventListener('pointerdown', e => {
-  if (e.target.closest && e.target.closest('.sheet,#sheet,#tray,#bar,#pstrip,#lmBtn,#lmPop,#confirm,#lightpad,#gpad,#shot,#recBox,#recPill,#mixTop,#mixBar,#stBar,#refBar,#miniPal,#toast,#rpanel,#vpill')) return;
+  if (e.target.closest && !e.target.closest('#recPanel,#recFab')) { const rp = document.getElementById('recPanel'); if (rp && !rp.hidden) { rp.hidden = true; document.getElementById('recFab').classList.remove('open'); } }
+  if (e.target.closest && e.target.closest('#recPanel,#recFab,.sheet,#sheet,#tray,#bar,#pstrip,#lmBtn,#lmPop,#confirm,#lightpad,#gpad,#shot,#recBox,#recPill,#mixTop,#mixBar,#stBar,#refBar,#miniPal,#toast,#rpanel,#vpill')) return;
   closeSheet();
 }, true);
 function openSheet(id, btnId){
@@ -3973,7 +3996,7 @@ mref.addEventListener('pointercancel', () => { refDown = false; });
 
 function enterMix(){
   allocMix(); MX.on = true; closeSheet(); ring.style.display = 'none';
-  ['#bar', '#vpill', '#lightpad', '#lmBtn', '#pstrip'].forEach(q => { $(q).hidden = true; });
+  ['#bar', '#vpill', '#lightpad', '#lmBtn', '#recFab', '#pstrip'].forEach(q => { $(q).hidden = true; });
   $('#mixTop').hidden = false; $('#mixBar').hidden = false;
   gl.useProgram(P.stamp.p); gl.uniform1f(P.stamp.u.uTexInf, 0);
   if (!MX.seeded) { MX.seeded = true; ['#d02a1c', '#f3e14d', '#27389b', '#f2efe8'].forEach(h => addDollop(h)); }
@@ -3985,7 +4008,7 @@ function enterMix(){
 function exitMix(){
   MX.on = false; MX.drawing = false;
   $('#mixTop').hidden = true; $('#mixBar').hidden = true; ring.style.display = 'none'; ring.style.background = '';
-  ['#bar', '#vpill', '#lightpad', '#lmBtn', '#pstrip'].forEach(q => { $(q).hidden = false; });
+  ['#bar', '#vpill', '#lightpad', '#lmBtn', '#recFab', '#pstrip'].forEach(q => { $(q).hidden = false; });
   applySurface(); layout(); dirty = true;
 }
 $('#mixClose').addEventListener('click', exitMix);
@@ -4454,12 +4477,12 @@ function renderStudy(){
 function enterStudy(){
   closeSheet(); STUDY.on = true;
   if (!STUDY.inited) { STUDY.inited = true; if (useBuiltin('planes')) { STUDY.shape = 6; STUDY.planes = false; $('#stPlanes').classList.remove('on'); document.querySelectorAll('#stShapes button').forEach(x => x.classList.toggle('on', x.dataset.model === 'planes')); } } ring.style.display = 'none';
-  ['#bar', '#vpill', '#lightpad', '#lmBtn', '#pstrip'].forEach(q => { $(q).hidden = true; });
+  ['#bar', '#vpill', '#lightpad', '#lmBtn', '#recFab', '#pstrip'].forEach(q => { $(q).hidden = true; });
   $('#study').hidden = false; studyPadDot(); dirty = true;
 }
 function exitStudy(){
   STUDY.on = false; $('#study').hidden = true;
-  ['#bar', '#vpill', '#lightpad', '#lmBtn', '#pstrip'].forEach(q => { $(q).hidden = false; });
+  ['#bar', '#vpill', '#lightpad', '#lmBtn', '#recFab', '#pstrip'].forEach(q => { $(q).hidden = false; });
   layout(); dirty = true;
 }
 function studyPadDot(){ const d = $('#stDot'); d.style.left = (50 + STUDY.lx * 50) + '%'; d.style.top = (50 - STUDY.ly * 50) + '%'; }
