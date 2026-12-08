@@ -4,6 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Acrylic Simulator</title>
+<meta name="theme-color" content="#0e0f12">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;600;700&display=swap" rel="stylesheet">
 <style>
 :root{
@@ -580,7 +585,12 @@ input[type=number]::-webkit-inner-spin-button{display:none}
   <div class="r"><span>Paper wetness</span><div class="chips" id="wt"><button data-wt="8">Short</button><button data-wt="16" class="on">Medium</button><button data-wt="34">Long</button></div></div>
   <div class="btns"><button class="btn" id="dryNow">Dry now</button><button class="btn" id="tiltW">Water by tilt</button></div>
   <div class="sec">Output</div>
+  <div class="r"><span>Recording</span><div class="chips" id="recMode"><button data-m="live">Live</button><button data-m="tl">Timelapse</button></div></div>
+  <div class="r"><span>Camera</span><div class="chips wrap" id="recCam"><button data-c="flat">Flat</button><button data-c="orbit">Orbit</button><button data-c="follow">Follow</button><button data-c="action">Action</button><button data-c="blur">Blur</button></div></div>
   <div class="btns"><button class="btn" id="recBtn">Record painting</button><button class="btn" id="save">Save as image</button></div>
+  <div class="btns"><button class="btn" id="prjSave">Save project</button><button class="btn" id="prjOpen">Open project</button></div>
+  <p id="autoNote" style="margin:2px 2px 0;font-size:12px;opacity:.65">Your painting is saved automatically on this device.</p>
+  <input type="file" id="prjFile" accept=".acrp,application/octet-stream" hidden>
   <div class="btns"><button class="btn danger" id="clear">Clear canvas</button></div>
 </div>
 
@@ -645,7 +655,7 @@ input[type=number]::-webkit-inner-spin-button{display:none}
 <div id="recBox" hidden>
   <video id="recVid" controls playsinline loop muted></video>
   <p>Long-press the video to download it, or tap Share.</p>
-  <div class="btns"><button class="btn" id="recShare">Share</button><button class="btn" id="recClose">Close</button></div>
+  <div class="btns"><button class="btn" id="recShare">Share</button><button class="btn" id="recDl">Download</button><button class="btn" id="recClose">Close</button></div>
 </div>
 <button id="recPill" hidden aria-label="Stop recording"><i></i><span id="recT">00:00</span><b>Stop</b></button>
 <div id="msg" hidden></div>
@@ -2619,7 +2629,7 @@ function renderMix(tray){
 }
 
 /* ---------- render mode: tilted canvas, depth of field, bloom, grading ---------- */
-const RS = {on:false, yaw:-0.33, pitch:0.16, zoom:1, aper:0.3, focus:0.4, bloom:0.4, vig:0.45, grain:0.35, exp:1.05, warm:0.25, scene:2, studio:true, px:0, py:0};
+const RS = {on:false, yaw:-0.33, pitch:0.16, zoom:1, aper:0.3, focus:0.4, bloom:0.4, vig:0.45, grain:0.35, exp:1.05, warm:0.25, scene:2, studio:true, px:0, py:0, fol:null, rec:false};
 let RR = null;
 function makeRT(w, h){
   const t = gl.createTexture();
@@ -2654,6 +2664,8 @@ function renderFinal(){
   ensureRR();
   const sw = RR.sw, sh = RR.sh, asp = sw / sh, tanV = Math.tan(0.5 * 30 * Math.PI / 180), tanH = tanV * asp;
   const arC = TW / TH, dist = Math.max(0.5 / (0.78 * tanV), (arC / 2) / (0.85 * tanH)) / RS.zoom;
+  let panX = RS.px, panY = RS.py;
+  if (RS.fol) { panX += -((RS.fol.x - 0.5) * arC) / (dist * tanH); panY -= ((RS.fol.y - 0.5)) / (dist * tanV); }
   const cy = Math.cos(RS.yaw), sy = Math.sin(RS.yaw), cx = Math.cos(RS.pitch), sx = Math.sin(RS.pitch);
   const rot = [cy, 0, -sy,  sy * sx, cx, cy * sx,  sy * cx, -sx, cy * cx];
   // 1. scene (HDR colour + circle of confusion in alpha)
@@ -2670,7 +2682,7 @@ function renderFinal(){
   gl.uniform1f(u.uDist, dist); gl.uniform1f(u.uTanV, tanV); gl.uniform1f(u.uAsp, asp);
   gl.uniform2f(u.uWorld, arC, 1); gl.uniform1f(u.uFocus, dist * (0.6 + RS.focus)); gl.uniform1f(u.uAper, RS.aper);
   gl.uniform1f(u.uBack, RS.scene); gl.uniform1f(u.uStudio, RS.studio ? 1 : 0);
-  gl.uniform1f(u.uShiftY, Math.min(0.6, (rpanel.offsetHeight + 8) / innerHeight) + RS.py); gl.uniform1f(u.uPanX, RS.px);
+  gl.uniform1f(u.uShiftY, (RS.rec ? 0 : Math.min(0.6, (rpanel.offsetHeight + 8) / innerHeight)) + panY); gl.uniform1f(u.uPanX, panX);
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   // 2. bloom: bright pass then two blur rounds
   fullPass(P.bright, RR.A.f, RR.bw, RR.bh, RR.scene.t);
@@ -3200,40 +3212,240 @@ document.querySelectorAll('#look button').forEach(b => b.addEventListener('click
 }));
 
 /* ---------- screen recording of the painting (the canvas only, like the reference video) ---------- */
-const REC = {on:false, mr:null, chunks:[], mime:'', t0:0, tick:0, blob:null};
+const REC = {on:false, enc:false, mode:'live', cam:'flat', mr:null, chunks:[], mime:'', t0:0, tick:0, blob:null, cv:null, ctx:null, n:0, vt:0, next:0, frames:[], dt:100, fol:{x:0.5, y:0.5}, spd:0};
+try { REC.mode = localStorage.getItem('acr_recmode') || 'live'; REC.cam = localStorage.getItem('acr_reccam') || 'flat'; } catch (_) {}
 const recPill = $('#recPill'), recBox = $('#recBox'), recVid = $('#recVid');
 function fmtT(ms){ const t = Math.floor(ms / 1000); return String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0'); }
-function startRec(){
-  if (!window.MediaRecorder || !cv.captureStream) { toast('Recording isn’t supported in this browser'); return; }
-  try {
-    const stream = cv.captureStream(30);
-    const mime = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm', 'video/mp4'].find(t => MediaRecorder.isTypeSupported(t)) || '';
-    REC.mr = new MediaRecorder(stream, mime ? {mimeType:mime, videoBitsPerSecond:6000000} : {});
-    REC.mime = REC.mr.mimeType || mime || 'video/webm'; REC.chunks = [];
-    REC.mr.ondataavailable = e => { if (e.data && e.data.size) REC.chunks.push(e.data); };
-    REC.mr.onstop = () => {
-      clearInterval(REC.tick); REC.on = false; recPill.hidden = true;
-      REC.blob = new Blob(REC.chunks, {type:REC.mime});
-      if (recVid.src) URL.revokeObjectURL(recVid.src);
-      recVid.src = URL.createObjectURL(REC.blob); recBox.hidden = false; recVid.play().catch(() => {});
-    };
-    REC.mr.start(1000); REC.on = true; REC.t0 = performance.now();
-    REC.tick = setInterval(() => { dirty = true; $('#recT').textContent = fmtT(performance.now() - REC.t0); }, 200);
-    recPill.hidden = false; closeSheet(); toast('Recording started. Paint, then tap “Stop”.', 2600);
-  } catch (e) { console.error(e); toast('Couldn’t start recording'); }
+function syncRecChips(){
+  document.querySelectorAll('#recMode button').forEach(b => b.classList.toggle('on', b.dataset.m === REC.mode));
+  document.querySelectorAll('#recCam button').forEach(b => b.classList.toggle('on', b.dataset.c === REC.cam));
 }
-function stopRec(){ if (REC.on && REC.mr && REC.mr.state !== 'inactive') REC.mr.stop(); }
+document.querySelectorAll('#recMode button').forEach(b => b.addEventListener('click', () => { REC.mode = b.dataset.m; try { localStorage.setItem('acr_recmode', REC.mode); } catch (_) {} syncRecChips(); }));
+document.querySelectorAll('#recCam button').forEach(b => b.addEventListener('click', () => { REC.cam = b.dataset.c; try { localStorage.setItem('acr_reccam', REC.cam); } catch (_) {} syncRecChips(); }));
+syncRecChips();
+const recSleep = ms => new Promise(r => setTimeout(r, ms));
+// source rectangle (device px, top-left origin) of what the video shows
+function recSrc(){
+  if (REC.cam === 'flat' && !RS.on && !STUDY.on && !MX.on) {
+    const m = 6 * dpr;
+    const x = Math.max(0, rectDev[0] - m), yb = Math.max(0, rectDev[1] - m);
+    const w = Math.min(cv.width - x, rectDev[2] + 2 * m), h = Math.min(cv.height - yb, rectDev[3] + 2 * m);
+    return [x, cv.height - yb - h, w, h];
+  }
+  return [0, 0, cv.width, cv.height];
+}
+function recCamRender(){
+  const c = REC.cam, vt = REC.vt, a = vt * 0.55;
+  const o = {yaw:RS.yaw, pitch:RS.pitch, zoom:RS.zoom, px:RS.px, py:RS.py, aper:RS.aper, bloom:RS.bloom, fol:RS.fol, rec:RS.rec};
+  let yaw = o.yaw, pitch = o.pitch, zoom = 1, aper = o.aper, bloom = o.bloom, fol = null;
+  const intro = Math.min(1, vt / 2.5), ease = intro * intro * (3 - 2 * intro);
+  if (c === 'orbit') { yaw = 0.65 * Math.cos(a); pitch = 0.3 + 0.17 * Math.sin(a); zoom = 1.0 + 0.1 * ease; }
+  else if (c === 'follow') { yaw = -0.16 + 0.12 * Math.sin(vt * 0.4); pitch = 0.3 + 0.05 * Math.sin(vt * 0.3); zoom = 1.2 + 0.8 * ease; fol = REC.fol; }
+  else if (c === 'action') { yaw = 0.7 * Math.cos(vt * 0.9); pitch = 0.32 + 0.22 * Math.sin(vt * 0.7); zoom = (1.2 + 0.3 * ease) + 0.7 * REC.spd + 0.1 * Math.sin(vt * 1.3); fol = REC.fol; }
+  else if (c === 'blur') { yaw = 0.25 * Math.sin(vt * 0.5); pitch = 0.4 + 0.08 * Math.sin(vt * 0.35); zoom = 1.3 + 1.0 * ease; fol = REC.fol; aper = 0.95; bloom = 0.7; }
+  Object.assign(RS, {yaw, pitch, zoom, px:0, py:0, aper, bloom, fol, rec:true});
+  try { renderFinal(); } finally { Object.assign(RS, o); }
+}
+function recFrame(){
+  // follow target + stroke speed
+  if (last) {
+    const tx = Math.min(0.92, Math.max(0.08, last.x / TW)), ty = Math.min(0.92, Math.max(0.08, last.y / TH));
+    const k = REC.mode === 'tl' ? 0.35 : 0.1, dx = tx - REC.fol.x, dy = ty - REC.fol.y;
+    REC.fol.x += dx * k; REC.fol.y += dy * k;
+    REC.spd = REC.spd * 0.9 + 0.1 * Math.min(1, Math.hypot(dx, dy) * 12);
+  }
+  const live = !(RS.on || STUDY.on || MX.on);
+  if (REC.cam !== 'flat' && live) recCamRender(); else render();
+  const [sx, sy, sw, sh] = recSrc(), ctx = REC.ctx, W = REC.cv.width, H = REC.cv.height;
+  const sc = Math.min(W / sw, H / sh), dw = sw * sc, dh = sh * sc;
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
+  ctx.drawImage(cv, sx, sy, sw, sh, (W - dw) / 2, (H - dh) / 2, dw, dh);
+  if (REC.cam !== 'flat' && live) render();   // put the normal view back on screen
+  REC.n++; REC.vt += 1 / 30;
+  if (REC.mode === 'tl') {
+    const ent = {b:null}; REC.frames.push(ent);
+    REC.cv.toBlob(bl => { ent.b = bl; }, 'image/jpeg', 0.72);
+    if (REC.frames.length > 1200) { REC.frames = REC.frames.filter((_, i) => i % 2 === 0); REC.dt *= 2; }
+  }
+}
+function recTick(now){
+  if (!REC.on || REC.enc || now < REC.next) return false;
+  REC.next = REC.mode === 'tl' ? now + REC.dt : now + 33;
+  recFrame(); dirty = false; return true;
+}
+function setRecBlob(){
+  REC.blob = new Blob(REC.chunks, {type:REC.mime});
+  if (recVid.src) URL.revokeObjectURL(recVid.src);
+  recVid.src = URL.createObjectURL(REC.blob); recBox.hidden = false; recVid.play().catch(() => {});
+}
+function makeRecorder(){
+  const stream = REC.cv.captureStream(30);
+  const mime = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm', 'video/mp4'].find(t => MediaRecorder.isTypeSupported(t)) || '';
+  const mr = new MediaRecorder(stream, mime ? {mimeType:mime, videoBitsPerSecond:5000000} : {});
+  REC.mime = mr.mimeType || mime || 'video/webm'; REC.chunks = [];
+  mr.ondataavailable = e => { if (e.data && e.data.size) REC.chunks.push(e.data); };
+  return mr;
+}
+function startRec(){
+  if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) { toast('Recording isn’t supported in this browser'); return; }
+  try {
+    const [, , sw, sh] = recSrc(), long = 960, sc = Math.min(1, long / Math.max(sw, sh));
+    const c = document.createElement('canvas');
+    if (REC.cam === 'flat') { c.width = Math.max(2, Math.round(sw * sc / 2) * 2); c.height = Math.max(2, Math.round(sh * sc / 2) * 2); }
+    else { const s2 = long / Math.max(cv.width, cv.height); c.width = Math.max(2, Math.round(cv.width * s2 / 2) * 2); c.height = Math.max(2, Math.round(cv.height * s2 / 2) * 2); }
+    REC.cv = c; REC.ctx = c.getContext('2d');
+    REC.ctx.fillStyle = '#000'; REC.ctx.fillRect(0, 0, c.width, c.height);
+    Object.assign(REC, {n:0, vt:0, frames:[], dt:100, next:0, spd:0, enc:false});
+    if (last) { REC.fol.x = last.x / TW; REC.fol.y = last.y / TH; } else { REC.fol.x = 0.5; REC.fol.y = 0.5; }
+    if (REC.mode === 'live') {
+      REC.mr = makeRecorder();
+      REC.mr.onstop = () => { clearInterval(REC.tick); REC.on = false; recPill.hidden = true; setRecBlob(); };
+      REC.mr.start(1000);
+    }
+    REC.on = true; REC.t0 = performance.now();
+    REC.tick = setInterval(() => { $('#recT').textContent = fmtT(performance.now() - REC.t0) + (REC.mode === 'tl' ? ' · ' + REC.frames.length + 'f' : ''); }, 250);
+    recPill.hidden = false; closeSheet();
+    toast(REC.mode === 'tl' ? 'Timelapse started. Paint, then tap “Stop”.' : 'Recording started. Paint, then tap “Stop”.', 2600);
+  } catch (e) { console.error(e); REC.on = false; toast('Couldn’t start recording'); }
+}
+async function finishTimelapse(){
+  REC.enc = true; clearInterval(REC.tick);
+  const tb = $('#recPill b'), tt = $('#recT'); tb.textContent = '';
+  try {
+    for (let i = 0; i < 30 && REC.frames.some(f => !f.b); i++) await recSleep(100);
+    const fr = REC.frames.filter(f => f.b);
+    if (fr.length < 2) { toast('Too short for a timelapse. Paint a bit more.'); return; }
+    REC.mr = makeRecorder();
+    const done = new Promise(res => { REC.mr.onstop = res; });
+    REC.mr.start(500);
+    const W = REC.cv.width, H = REC.cv.height, ctx = REC.ctx;
+    for (let i = 0; i < fr.length; i++) {
+      const bm = await createImageBitmap(fr[i].b);
+      ctx.drawImage(bm, 0, 0, W, H); if (bm.close) bm.close();
+      tt.textContent = 'Making video ' + Math.round(100 * i / fr.length) + '%';
+      await recSleep(30);
+    }
+    await recSleep(150); REC.mr.stop(); await done;
+    setRecBlob();
+  } catch (e) { console.error(e); toast('Couldn’t finish the timelapse'); }
+  finally { REC.frames = []; REC.on = false; REC.enc = false; recPill.hidden = true; tb.textContent = 'Stop'; tt.textContent = '00:00'; }
+}
+function stopRec(){
+  if (!REC.on || REC.enc) return;
+  if (REC.mode === 'tl') finishTimelapse();
+  else if (REC.mr && REC.mr.state !== 'inactive') REC.mr.stop();
+}
 $('#recBtn').addEventListener('click', () => { if (REC.on) stopRec(); else startRec(); });
 recPill.addEventListener('click', stopRec);
 $('#recClose').addEventListener('click', () => { recBox.hidden = true; recVid.pause(); });
+$('#recDl').addEventListener('click', () => {
+  if (!REC.blob) return;
+  const a = document.createElement('a'); a.href = URL.createObjectURL(REC.blob); a.download = 'painting.' + (REC.mime.includes('mp4') ? 'mp4' : 'webm');
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+});
 $('#recShare').addEventListener('click', async () => {
   if (!REC.blob) return;
   const ext = REC.mime.includes('mp4') ? 'mp4' : 'webm';
   try {
     const f = new File([REC.blob], 'painting.' + ext, {type:REC.mime});
     if (navigator.canShare && navigator.canShare({files:[f]})) { await navigator.share({files:[f], title:'My painting'}); return; }
-    toast('Sharing isn’t available here. Long-press the video to download it.', 4200);
-  } catch (e) { if (e && e.name !== 'AbortError') toast('Long-press the video to download it.', 3600); }
+    toast('Sharing isn’t available here. Use Download.', 4200);
+  } catch (e) { if (e && e.name !== 'AbortError') toast('Use Download to save the video.', 3600); }
+});
+
+if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) { try { navigator.serviceWorker.register('sw.js').catch(() => {}); } catch (_) {} }
+/* ---------- project save: autosave on this device + save/open a project file ---------- */
+const _f32 = new Float32Array(1), _u32 = new Uint32Array(_f32.buffer);
+function f2h(v){
+  _f32[0] = v; const x = _u32[0], sg = (x >>> 16) & 0x8000; let e = ((x >>> 23) & 0xff) - 112, m = x & 0x7fffff;
+  if (e <= 0) { if (e < -10) return sg; m = (m | 0x800000) >> (1 - e); return sg | ((m + 0x1000) >> 13); }
+  if (e >= 31) return sg | 0x7c00;
+  return sg | (e << 10) | ((m + 0x1000) >> 13);
+}
+function readHalf(fbo, att, w, h){
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.readBuffer(gl.COLOR_ATTACHMENT0 + att);
+  const f = new Float32Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.FLOAT, f);
+  const o = new Uint16Array(f.length); for (let i = 0; i < f.length; i++) o[i] = f2h(f[i]);
+  return o;
+}
+function writeHalf(tex, w, h, u16){
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, w, h, gl.RGBA, gl.HALF_FLOAT, u16);
+}
+async function gz(buf){ return new Uint8Array(await new Response(new Blob([buf]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()); }
+async function gunz(buf){ return new Uint8Array(await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()); }
+async function packProject(){
+  const hd = {v:1, q:S.q, ar:S.ar, surf:S.surfType, ground:S.groundHex, tw:TW, th:TH, ww:WC.w, wh:WC.h, pw:PW, ph:PH, sizes:[]};
+  const parts = [];
+  const add = async arr => { const z = await gz(arr.buffer); parts.push(z); hd.sizes.push(z.length); };
+  await add(readHalf(FB[cur], 0, TW, TH));
+  await add(readHalf(FB[cur], 1, TW, TH));
+  for (let i = 0; i < 3; i++) await add(readHalf(WC.FB[wcur], i, WC.w, WC.h));
+  gl.bindFramebuffer(gl.FRAMEBUFFER, PEN.f);
+  const pen = new Uint8Array(PW * PH * 4); gl.readPixels(0, 0, PW, PH, gl.RGBA, gl.UNSIGNED_BYTE, pen); await add(pen);
+  const hb = new TextEncoder().encode(JSON.stringify(hd)), len = new Uint8Array(4); new DataView(len.buffer).setUint32(0, hb.length);
+  return new Blob([new TextEncoder().encode('ACRP'), len, hb, ...parts], {type:'application/octet-stream'});
+}
+async function unpackProject(blob){
+  const buf = new Uint8Array(await blob.arrayBuffer());
+  if (new TextDecoder().decode(buf.subarray(0, 4)) !== 'ACRP') throw new Error('not a project file');
+  const hl = new DataView(buf.buffer, buf.byteOffset + 4, 4).getUint32(0);
+  const hd = JSON.parse(new TextDecoder().decode(buf.subarray(8, 8 + hl)));
+  let off = 8 + hl; const raw = [];
+  for (const n of hd.sizes) { raw.push(await gunz(buf.subarray(off, off + n))); off += n; }
+  S.q = hd.q; try { localStorage.setItem('acr_q', String(S.q)); } catch (_) {}
+  newCanvas(hd.ar);
+  if (TW !== hd.tw || TH !== hd.th || WC.w !== hd.ww || WC.h !== hd.wh || PW !== hd.pw) throw new Error('size mismatch');
+  S.surfType = SURF[hd.surf] ? hd.surf : S.surfType; if (hd.ground) { S.groundHex = hd.ground; S.ground = hex2lin(hd.ground); }
+  const h16 = r => new Uint16Array(r.buffer, r.byteOffset, r.byteLength >> 1);
+  writeHalf(T0[cur], TW, TH, h16(raw[0])); writeHalf(T1[cur], TW, TH, h16(raw[1]));
+  writeHalf(WC.A[wcur], WC.w, WC.h, h16(raw[2])); writeHalf(WC.B[wcur], WC.w, WC.h, h16(raw[3])); writeHalf(WC.C[wcur], WC.w, WC.h, h16(raw[4]));
+  gl.bindTexture(gl.TEXTURE_2D, PEN.t); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, PW, PH, gl.RGBA, gl.UNSIGNED_BYTE, raw[5]);
+  undoStack.length = 0; applySurface(); syncArChips(); syncQualChips(); layout(); dirty = true;
+}
+const IDBX = {
+  db: null,
+  open(){ return this.db || (this.db = new Promise((res, rej) => { const r = indexedDB.open('acr_sim', 1); r.onupgradeneeded = () => r.result.createObjectStore('p'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); })); },
+  async put(k, v){ const db = await this.open(); return new Promise((res, rej) => { const t = db.transaction('p', 'readwrite'); t.objectStore('p').put(v, k); t.oncomplete = res; t.onerror = () => rej(t.error); }); },
+  async get(k){ const db = await this.open(); return new Promise((res, rej) => { const r = db.transaction('p').objectStore('p').get(k); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
+};
+let saveDirty = false, lastAct = 0, saving = false;
+cv.addEventListener('pointerdown', () => { saveDirty = true; lastAct = performance.now(); }, true);
+cv.addEventListener('pointerup', () => { lastAct = performance.now(); }, true);
+['undo', 'clear', 'dryNow'].forEach(id => $('#' + id).addEventListener('click', () => { saveDirty = true; lastAct = performance.now(); }));
+async function autoSave(){
+  if (saving || !saveDirty || drawing || REC.on || RS.on) return;
+  saving = true; saveDirty = false;
+  try {
+    const b = await packProject(); await IDBX.put('auto', b);
+    const d = new Date(); $('#autoNote').textContent = 'Auto-saved at ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') + ' on this device.';
+  } catch (e) { console.error(e); saveDirty = true; }
+  saving = false;
+}
+setInterval(() => { if (saveDirty && performance.now() - lastAct > 4000) autoSave(); }, 2000);
+document.addEventListener('visibilitychange', () => { if (document.hidden) autoSave(); });
+async function restoreAuto(){
+  if (!window.CompressionStream || !window.indexedDB) return;
+  try { const b = await IDBX.get('auto'); if (b) { await unpackProject(b); toast('Restored your last painting', 2600); } } catch (e) { console.error(e); }
+}
+setTimeout(restoreAuto, 500);
+$('#prjSave').addEventListener('click', async () => {
+  if (!window.CompressionStream) { toast('Saving projects isn’t supported in this browser'); return; }
+  toast('Saving project…', 1500);
+  try {
+    const b = await packProject(), a = document.createElement('a');
+    a.href = URL.createObjectURL(b); a.download = 'painting.acrp'; document.body.appendChild(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+    toast('Project saved (' + (b.size / 1048576).toFixed(1) + ' MB)', 3000);
+  } catch (e) { console.error(e); toast('Couldn’t save the project'); }
+});
+$('#prjOpen').addEventListener('click', () => $('#prjFile').click());
+$('#prjFile').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try { await unpackProject(f); saveDirty = true; lastAct = performance.now(); closeSheet(); toast('Project opened', 2200); }
+  catch (err) { console.error(err); toast('That file couldn’t be opened'); }
 });
 function chipGroup(sel, attr, fn){
   document.querySelectorAll(sel + ' button').forEach(b => b.addEventListener('click', () => {
@@ -4470,6 +4682,7 @@ function frame(now){
     const n = Math.min(3, Math.floor((now - lastW) / 33));
     if (n >= 1) { for (let i = 0; i < n; i++) wStepPass(); lastW = now; }
   }
+  if (recTick(now)) return;
   if (dirty) { dirty = false; render(); }
 }
 cv.addEventListener('webglcontextlost', e => { e.preventDefault(); fail('Graphics connection lost. Reload the page.'); });
