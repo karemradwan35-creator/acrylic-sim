@@ -607,6 +607,7 @@ input[type=number]::-webkit-inner-spin-button{display:none}
   <div class="r"><span>Camera</span><div class="chips wrap" id="recCam"><button data-c="flat">Flat</button><button data-c="orbit">Orbit</button><button data-c="follow">Follow</button><button data-c="action">Action</button><button data-c="blur">Blur</button></div></div>
   <div class="r"><span>Camera speed</span><div class="chips" id="recCs"><button data-s="0.5">Slow</button><button data-s="1">Normal</button><button data-s="1.6">Fast</button></div></div>
   <div class="btns"><button class="btn" id="recBtn">Record painting</button><button class="btn" id="save">Save as image</button></div>
+  <div class="btns"><button class="btn" id="showBtn">Showcase clip (camera fly-over)</button></div>
   <div class="btns"><button class="btn" id="prjSave">Save project</button><button class="btn" id="prjOpen">Open project</button></div>
   <p id="autoNote" style="margin:2px 2px 0;font-size:12px;opacity:.65">Your painting is saved automatically on this device.</p>
   <input type="file" id="prjFile" accept=".acrp,application/octet-stream" hidden>
@@ -3357,6 +3358,44 @@ function stopRec(){
   if (REC.mode === 'tl') finishTimelapse();
   else if (REC.mr && REC.mr.state !== 'inactive') REC.mr.stop();
 }
+
+async function showcaseClip(){
+  if (REC.on) return;
+  if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) { toast('Recording isn’t supported in this browser'); return; }
+  if (RS.on || STUDY.on || MX.on) { toast('Go back to the painting view first'); return; }
+  const keepCam = REC.cam, keepMode = REC.mode;
+  REC.cam = keepCam === 'flat' ? 'orbit' : keepCam; REC.mode = 'tl';
+  const tb = $('#recPill b'), tt = $('#recT');
+  closeSheet(); recPill.hidden = false; tb.textContent = ''; tt.textContent = 'Rendering 0%';
+  REC.on = true; REC.enc = true; REC.frames = [];
+  try {
+    const long = 960, s2 = long / Math.max(cv.width, cv.height), c = document.createElement('canvas');
+    c.width = Math.max(2, Math.round(cv.width * s2 / 2) * 2); c.height = Math.max(2, Math.round(cv.height * s2 / 2) * 2);
+    REC.cv = c; REC.ctx = c.getContext('2d'); const ctx = REC.ctx, W = c.width, H = c.height;
+    const N = 300;
+    for (let i = 0; i < N; i++) {
+      const t = i / 30; REC.vt = t;
+      REC.fol.x = 0.5 + 0.26 * Math.sin(t * 0.45 * REC.cs * 2); REC.fol.y = 0.5 + 0.22 * Math.sin(t * 0.31 * REC.cs * 2 + 1);
+      REC.spd = 0.5 + 0.5 * Math.sin(t * 1.1);
+      recCamRender();
+      ctx.drawImage(cv, 0, 0, cv.width, cv.height, 0, 0, W, H);
+      render();
+      const ent = {b:null}; REC.frames.push(ent); c.toBlob(bl => { ent.b = bl; }, 'image/jpeg', 0.8);
+      if (i % 5 === 0) { tt.textContent = 'Rendering ' + Math.round(100 * i / N) + '%'; await recSleep(0); }
+    }
+    for (let i = 0; i < 40 && REC.frames.some(f => !f.b); i++) await recSleep(100);
+    REC.mr = makeRecorder();
+    const done = new Promise(res => { REC.mr.onstop = res; });
+    REC.mr.start(500);
+    for (let i = 0; i < REC.frames.length; i++) {
+      const bm = await createImageBitmap(REC.frames[i].b); ctx.drawImage(bm, 0, 0, W, H); if (bm.close) bm.close();
+      tt.textContent = 'Making video ' + Math.round(100 * i / N) + '%'; await recSleep(30);
+    }
+    await recSleep(150); REC.mr.stop(); await done; setRecBlob();
+  } catch (e) { console.error(e); toast('Couldn’t make the clip'); }
+  finally { REC.frames = []; REC.on = false; REC.enc = false; REC.cam = keepCam; REC.mode = keepMode; recPill.hidden = true; tb.textContent = 'Stop'; tt.textContent = '00:00'; dirty = true; }
+}
+$('#showBtn').addEventListener('click', showcaseClip);
 $('#recBtn').addEventListener('click', () => { if (REC.on) stopRec(); else startRec(); });
 recPill.addEventListener('click', stopRec);
 $('#recClose').addEventListener('click', () => { recBox.hidden = true; recVid.pause(); });
@@ -4722,7 +4761,7 @@ layout();
 requestAnimationFrame(frame);
 toast('Draw with your finger or a stylus. For watercolour pick “Wash” and a paper surface in Settings.', 5200);
 
-window.__sim = {pickColor, setRefImage, refEditOn, MODELS, useBuiltin, MESH, STUDY, enterStudy, studyPin, openColorSheet, S, RS, V, MX, REC, newCanvas, startRec, stopRec, enterMix, exitMix, addDollop, mixSampleColor, setTarget, saveColor, gestureStep, renderLayList, moveLayer, pick(h){ pickColor(h, true); }, setGround, applySurface, SURF, setTool, enterRender, exitRender, importCanvas(c){ setRefImage(c, c.width, c.height); }, sketch: sketchFromRef, undo, get rc(){ return rc; }, get TW(){ return TW; }, runW(n){ for (let i = 0; i < n; i++) wStepPass(); dirty = true; }, setGravity(x, y){ S.grav = {x, y}; wcUntil = performance.now() + 60000; }};
+window.__sim = {showcaseClip, pickColor, setRefImage, refEditOn, MODELS, useBuiltin, MESH, STUDY, enterStudy, studyPin, openColorSheet, S, RS, V, MX, REC, newCanvas, startRec, stopRec, enterMix, exitMix, addDollop, mixSampleColor, setTarget, saveColor, gestureStep, renderLayList, moveLayer, pick(h){ pickColor(h, true); }, setGround, applySurface, SURF, setTool, enterRender, exitRender, importCanvas(c){ setRefImage(c, c.width, c.height); }, sketch: sketchFromRef, undo, get rc(){ return rc; }, get TW(){ return TW; }, runW(n){ for (let i = 0; i < n; i++) wStepPass(); dirty = true; }, setGravity(x, y){ S.grav = {x, y}; wcUntil = performance.now() + 60000; }};
 })();
 </script>
 </body>
