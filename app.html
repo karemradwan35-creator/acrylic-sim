@@ -485,6 +485,19 @@ input[type=number]::-webkit-inner-spin-button{display:none}
 #recPanel .chips{flex-wrap:wrap}
 #recPanel .chips button{overflow:visible;text-overflow:clip;flex:1 1 auto;min-width:max-content;padding:0 9px}
 #recPanel #recBtn{margin-top:4px;width:100%;background:rgba(255,107,97,.25);box-shadow:inset 0 0 0 1px rgba(255,107,97,.6)}
+
+#recFab{background:rgba(255,70,60,.30);border-color:rgba(255,130,120,.8);color:#ffe1de}
+#recFab.open{background:rgba(255,70,60,.5);border-color:rgba(255,150,140,.95);color:#fff}
+#recFab.rec{background:rgba(255,40,40,.55);color:#fff}
+#recPanel .rp-h{font-size:11.5px;color:var(--muted);line-height:1.35}
+#recPanel #recReset{width:100%}
+#recFrame{position:fixed;left:0;top:0;z-index:15;pointer-events:none;border:2px solid rgba(255,107,97,.95);border-radius:4px;box-shadow:0 0 0 200vmax rgba(0,0,0,.34);transform-origin:50% 50%}
+#recFrame[hidden]{display:none}
+#recFrame i{position:absolute;pointer-events:auto;touch-action:none;background:rgba(255,90,80,.95);border:2px solid rgba(255,255,255,.85);box-shadow:0 2px 8px rgba(0,0,0,.4)}
+#recFrame .rf-mv{left:50%;top:-30px;width:54px;height:26px;margin-left:-27px;border-radius:13px}
+#recFrame .rf-mv::after{content:"";position:absolute;inset:6px 14px;border-top:2px solid #fff;border-bottom:2px solid #fff;height:2px;box-sizing:content-box}
+#recFrame .rf-rs{right:-16px;bottom:-16px;width:30px;height:30px;border-radius:50%}
+#recFrame .rf-rs::after{content:"";position:absolute;right:6px;bottom:6px;width:10px;height:10px;border-right:2px solid #fff;border-bottom:2px solid #fff}
 /* ---- chromatic aberration on the glass interface (strength set in Settings) ---- */
 :root{--ca:0.6}
 #bar,#pstrip,#tray,#sheet,.sheet,#colorSheet,#infoSheet,#stBar,#refBar,#toast,#vpill,#rpanel,#mixBar,#mixTop .mtbar,#confirm .cbox,#miniPal,#recPill,#lmBtn,#lmPop{
@@ -500,13 +513,16 @@ input[type=number]::-webkit-inner-spin-button{display:none}
 <div id="sat"></div>
 <div id="ring"></div>
 <div id="lightpad" aria-label="Light direction"><div id="sun"></div></div>
+<div id="recFrame" hidden><i class="rf-mv" aria-label="Move frame"></i><i class="rf-rs" aria-label="Resize frame"></i></div>
 <button id="recFab" aria-label="Recording settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6.5" width="12.5" height="11" rx="2.5"/><path d="M15 10.5l6-3.5v10l-6-3.5z"/><circle class="rd" cx="8.7" cy="12" r="1.7" fill="currentColor" stroke="none"/></svg></button>
 <div id="recPanel" hidden>
 <div class="rp-t">Video recording</div>
+<div class="rp-h">Drag the red frame on the painting to choose what gets recorded.</div>
   <div class="r"><span>Recording</span><div class="chips" id="recMode"><button data-m="live">Live</button><button data-m="tl">Timelapse</button></div></div>
   <div class="r"><span>Camera</span><div class="chips wrap" id="recCam"><button data-c="flat">Flat</button><button data-c="orbit">Orbit</button><button data-c="follow">Follow</button><button data-c="action">Action</button><button data-c="blur">Blur</button></div></div>
   <div class="r"><span>Video look</span><div class="chips" id="recLook"><button data-l="render">Render lighting</button><button data-l="paint">Painting view</button></div></div>
   <div class="r"><span>Camera speed</span><div class="chips" id="recCs"><button data-s="0.5">Slow</button><button data-s="1">Normal</button><button data-s="1.6">Fast</button></div></div>
+<button class="btn" id="recReset">Reset frame</button>
 <button class="btn" id="recBtn">Start recording</button>
 </div>
 <button id="lmBtn" aria-label="Lighting mode">Studio</button>
@@ -3272,31 +3288,48 @@ const recSleep = ms => new Promise(r => setTimeout(r, ms));
 // source rectangle (device px, top-left origin) of what the video shows
 function recSrc(){
   if (REC.cam === 'flat' && REC.look === 'paint' && !RS.on && !STUDY.on && !MX.on) {
-    const m = 6 * dpr;
-    const x = Math.max(0, rectDev[0] - m), yb = Math.max(0, rectDev[1] - m);
-    const w = Math.min(cv.width - x, rectDev[2] + 2 * m), h = Math.min(cv.height - yb, rectDev[3] + 2 * m);
-    return [x, cv.height - yb - h, w, h];
+    const F = recFrameGet(), c = Math.cos(V.rot), sn = Math.sin(V.rot);
+    const lx = (F.u - 0.5) * rc.w * V.z, ly = (F.v - 0.5) * rc.h * V.z;
+    const px = rc.left + rc.w / 2 + V.px + (c * lx - sn * ly), py = rc.top + rc.h / 2 + V.py - (sn * lx + c * ly);
+    const hp = F.s * rc.h * V.z, wp = hp * cv.width / cv.height;
+    let x = (px - wp / 2) * dpr, y = (py - hp / 2) * dpr, w = wp * dpr, h = hp * dpr;
+    const x2 = Math.min(cv.width, x + w), y2 = Math.min(cv.height, y + h); x = Math.max(0, x); y = Math.max(0, y);
+    return [x, y, Math.max(2, x2 - x), Math.max(2, y2 - y)];
   }
   return [0, 0, cv.width, cv.height];
 }
+function recFrameGet(){
+  const arC = TW / TH, asp = cv.width / cv.height;
+  if (!REC.F || REC.F.arC !== arC) REC.F = {u:0.5, v:0.5, s:Math.min(1, arC / asp), arC};
+  return REC.F;
+}
 function recCamRender(){
-  const c = REC.cam, vt = REC.vt * REC.cs, a = vt * 0.55;
+  const c = REC.cam, vt = REC.vt * REC.cs, a = vt * 0.55, F = recFrameGet();
   const o = {yaw:RS.yaw, pitch:RS.pitch, zoom:RS.zoom, px:RS.px, py:RS.py, aper:RS.aper, bloom:RS.bloom, fol:RS.fol, rec:RS.rec};
-  let yaw = o.yaw, pitch = o.pitch, zoom = 1, aper = o.aper, bloom = o.bloom, fol = null;
+  // zoom that makes the chosen frame fill the video
+  const tanV = Math.tan(15 * Math.PI / 180), asp = cv.width / cv.height, arC = TW / TH;
+  const dist0 = Math.max(0.5 / (0.78 * tanV), (arC / 2) / (0.85 * tanV * asp));
+  const zf = dist0 / (F.s / (1.8 * tanV));
+  let yaw = o.yaw, pitch = o.pitch, zm = 1, aper = o.aper, bloom = o.bloom;
   const intro = Math.min(1, vt / 2.5), ease = intro * intro * (3 - 2 * intro);
-  if (c === 'flat') { yaw = 0; pitch = 0; zoom = 1.3; aper = 0; fol = null; }
-  else if (c === 'orbit') { yaw = 0.65 * Math.cos(a); pitch = 0.3 + 0.17 * Math.sin(a); zoom = 1.0 + 0.1 * ease; }
-  else if (c === 'follow') { yaw = -0.16 + 0.12 * Math.sin(vt * 0.4); pitch = 0.3 + 0.05 * Math.sin(vt * 0.3); zoom = 1.2 + 0.5 * ease; fol = REC.fol; }
-  else if (c === 'action') { yaw = 0.7 * Math.cos(vt * 0.9); pitch = 0.32 + 0.22 * Math.sin(vt * 0.7); zoom = (1.2 + 0.3 * ease) + 0.7 * REC.spd + 0.1 * Math.sin(vt * 1.3); fol = REC.fol; }
-  else if (c === 'blur') { yaw = 0.25 * Math.sin(vt * 0.5); pitch = 0.4 + 0.08 * Math.sin(vt * 0.35); zoom = 1.3 + 0.7 * ease; fol = REC.fol; aper = 0.95; bloom = 0.7; }
-  Object.assign(RS, {yaw, pitch, zoom, px:0, py:0, aper, bloom, fol, rec:true});
+  if (c === 'flat') { yaw = 0; pitch = 0; aper = 0; }
+  else if (c === 'orbit') { yaw = 0.65 * Math.cos(a); pitch = 0.3 + 0.17 * Math.sin(a); zm = 1.0; }
+  else if (c === 'follow') { yaw = -0.16 + 0.12 * Math.sin(vt * 0.4); pitch = 0.3 + 0.05 * Math.sin(vt * 0.3); zm = 1.0 + 0.25 * ease; }
+  else if (c === 'action') { yaw = 0.7 * Math.cos(vt * 0.9); pitch = 0.32 + 0.22 * Math.sin(vt * 0.7); zm = 1.0 + 0.12 * ease + 0.22 * REC.spd + 0.04 * Math.sin(vt * 1.3); }
+  else if (c === 'blur') { yaw = 0.25 * Math.sin(vt * 0.5); pitch = 0.4 + 0.08 * Math.sin(vt * 0.35); zm = 1.0 + 0.2 * ease; aper = 0.95; bloom = 0.7; }
+  Object.assign(RS, {yaw, pitch, zoom:zf * zm, px:0, py:0, aper, bloom, fol:REC.fol, rec:true});
   try { renderFinal(); } finally { Object.assign(RS, o); }
 }
 function recFrame(){
-  // follow target + stroke speed
-  if (last) {
-    // light tracking: the camera only leans toward the brush, and eases in two stages
-    const L = 0.6, tx = 0.5 + (Math.min(0.92, Math.max(0.08, last.x / TW)) - 0.5) * L, ty = 0.5 + (Math.min(0.92, Math.max(0.08, last.y / TH)) - 0.5) * L;
+  // camera centre: the frame's centre, leaning toward the brush in the follow-style modes
+  {
+    const F = recFrameGet(), asp = cv.width / cv.height, arC = TW / TH;
+    const lean = (REC.cam === 'follow' || REC.cam === 'action' || REC.cam === 'blur') ? 0.45 : 0;
+    let tx = F.u, ty = F.v;
+    if (last && lean) {
+      const hx = F.s * asp / arC * 0.3, hy = F.s * 0.3;
+      tx += Math.max(-hx, Math.min(hx, (last.x / TW - F.u) * lean)); ty += Math.max(-hy, Math.min(hy, (last.y / TH - F.v) * lean));
+    }
     const k = (REC.mode === 'tl' ? 0.07 : 0.025) * (0.5 + 0.5 * REC.cs); REC.f1 = REC.f1 || {x:tx, y:ty};
     REC.f1.x += (tx - REC.f1.x) * k; REC.f1.y += (ty - REC.f1.y) * k;
     const dx = REC.f1.x - REC.fol.x, dy = REC.f1.y - REC.fol.y;
@@ -3341,12 +3374,12 @@ function startRec(){
   try {
     const [, , sw, sh] = recSrc(), long = 960, sc = Math.min(1, long / Math.max(sw, sh));
     const c = document.createElement('canvas');
-    if (REC.cam === 'flat' && REC.look === 'paint') { c.width = Math.max(2, Math.round(sw * sc / 2) * 2); c.height = Math.max(2, Math.round(sh * sc / 2) * 2); }
+    if (REC.cam === 'flat' && REC.look === 'paint') { const s3 = long / Math.max(cv.width, cv.height); c.width = Math.max(2, Math.round(cv.width * s3 / 2) * 2); c.height = Math.max(2, Math.round(cv.height * s3 / 2) * 2); }
     else { const s2 = long / Math.max(cv.width, cv.height); c.width = Math.max(2, Math.round(cv.width * s2 / 2) * 2); c.height = Math.max(2, Math.round(cv.height * s2 / 2) * 2); }
     REC.cv = c; REC.ctx = c.getContext('2d');
     REC.ctx.fillStyle = '#000'; REC.ctx.fillRect(0, 0, c.width, c.height);
     Object.assign(REC, {n:0, vt:0, frames:[], dt:100, next:0, spd:0, enc:false});
-    REC.f1 = null; REC.fol.x = 0.5; REC.fol.y = 0.5;
+    { const F = recFrameGet(); REC.f1 = null; REC.fol.x = F.u; REC.fol.y = F.v; }
     if (REC.mode === 'live') {
       REC.mr = makeRecorder();
       REC.mr.onstop = () => { clearInterval(REC.tick); REC.on = false; recPill.hidden = true; setRecBlob(); };
@@ -3506,6 +3539,41 @@ $('#prjFile').addEventListener('change', async e => {
   try { await unpackProject(f); saveDirty = true; lastAct = performance.now(); closeSheet(); toast('Project opened', 2200); }
   catch (err) { console.error(err); toast('That file couldn’t be opened'); }
 });
+
+/* recording frame overlay: move / resize the part of the painting that gets filmed */
+const recFrameEl = $('#recFrame');
+function recFrameLayout(){
+  const vis = (!$('#recPanel').hidden || REC.on) && !RS.on && !STUDY.on && !MX.on;
+  if (recFrameEl.hidden === vis) recFrameEl.hidden = !vis;
+  if (!vis) return;
+  const F = recFrameGet(), c = Math.cos(V.rot), sn = Math.sin(V.rot);
+  const lx = (F.u - 0.5) * rc.w * V.z, ly = (F.v - 0.5) * rc.h * V.z;
+  const px = rc.left + rc.w / 2 + V.px + (c * lx - sn * ly), py = rc.top + rc.h / 2 + V.py - (sn * lx + c * ly);
+  const hp = F.s * rc.h * V.z, wp = hp * cv.width / cv.height;
+  const t = 'translate(' + (px - wp / 2).toFixed(1) + 'px,' + (py - hp / 2).toFixed(1) + 'px) rotate(' + (-V.rot).toFixed(4) + 'rad)';
+  if (recFrameEl._t !== t || recFrameEl._w !== wp) { recFrameEl.style.width = wp + 'px'; recFrameEl.style.height = hp + 'px'; recFrameEl.style.transform = t; recFrameEl._t = t; recFrameEl._w = wp; }
+}
+(function(){
+  let drag = null;
+  const centre = () => { const F = recFrameGet(), c = Math.cos(V.rot), sn = Math.sin(V.rot), lx = (F.u - 0.5) * rc.w * V.z, ly = (F.v - 0.5) * rc.h * V.z; return {x:rc.left + rc.w / 2 + V.px + (c * lx - sn * ly), y:rc.top + rc.h / 2 + V.py - (sn * lx + c * ly)}; };
+  const down = (kind) => e => { e.preventDefault(); e.stopPropagation(); e.target.setPointerCapture(e.pointerId); const F = recFrameGet(); drag = {kind, x:e.clientX, y:e.clientY, u:F.u, v:F.v, s:F.s, c:centre()}; };
+  const move = e => {
+    if (!drag) return; const F = recFrameGet();
+    if (drag.kind === 'mv') {
+      const dx = e.clientX - drag.x, dy = e.clientY - drag.y, c = Math.cos(V.rot), sn = Math.sin(V.rot);
+      F.u = Math.max(0, Math.min(1, drag.u + (c * dx - sn * dy) / (rc.w * V.z)));
+      F.v = Math.max(0, Math.min(1, drag.v + (-sn * dx - c * dy) / (rc.h * V.z)));
+    } else {
+      const d0 = Math.hypot(drag.x - drag.c.x, drag.y - drag.c.y) || 1, d1 = Math.hypot(e.clientX - drag.c.x, e.clientY - drag.c.y);
+      F.s = Math.max(0.1, Math.min(1.8, drag.s * d1 / d0));
+    }
+  };
+  const up = () => { drag = null; };
+  const mv = recFrameEl.querySelector('.rf-mv'), rs = recFrameEl.querySelector('.rf-rs');
+  mv.addEventListener('pointerdown', down('mv')); rs.addEventListener('pointerdown', down('rs'));
+  [mv, rs].forEach(el => { el.addEventListener('pointermove', move); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); });
+  $('#recReset').addEventListener('click', () => { REC.F = null; recFrameGet(); });
+})();
 function chipGroup(sel, attr, fn){
   document.querySelectorAll(sel + ' button').forEach(b => b.addEventListener('click', () => {
     document.querySelectorAll(sel + ' button').forEach(x => x.classList.toggle('on', x === b));
@@ -3540,8 +3608,8 @@ function closeSheet(){
 }
 /* tap on empty space closes any open menu */
 document.addEventListener('pointerdown', e => {
-  if (e.target.closest && !e.target.closest('#recPanel,#recFab')) { const rp = document.getElementById('recPanel'); if (rp && !rp.hidden) { rp.hidden = true; document.getElementById('recFab').classList.remove('open'); } }
-  if (e.target.closest && e.target.closest('#recPanel,#recFab,.sheet,#sheet,#tray,#bar,#pstrip,#lmBtn,#lmPop,#confirm,#lightpad,#gpad,#shot,#recBox,#recPill,#mixTop,#mixBar,#stBar,#refBar,#miniPal,#toast,#rpanel,#vpill')) return;
+  if (e.target.closest && !e.target.closest('#recPanel,#recFab,#recFrame')) { const rp = document.getElementById('recPanel'); if (rp && !rp.hidden) { rp.hidden = true; document.getElementById('recFab').classList.remove('open'); } }
+  if (e.target.closest && e.target.closest('#recPanel,#recFab,#recFrame,.sheet,#sheet,#tray,#bar,#pstrip,#lmBtn,#lmPop,#confirm,#lightpad,#gpad,#shot,#recBox,#recPill,#mixTop,#mixBar,#stBar,#refBar,#miniPal,#toast,#rpanel,#vpill')) return;
   closeSheet();
 }, true);
 function openSheet(id, btnId){
@@ -4726,6 +4794,7 @@ function frame(now){
   requestAnimationFrame(frame);
   tubeHoldTick();
   hoverTick();
+  recFrameLayout();
   { const v = TBL.on && !MX.on && !STUDY.on && !RS.on; if (v !== TBL.vis) { TBL.vis = v; tblPickBtn.hidden = !v; dirty = true; } if (v) tblPickPos(); }
   const tl = S.tiltOn === 'light' ? S.tilt : {x:0, y:0};
   let tx = S.pad.x + tl.x * 0.9, ty = S.pad.y + tl.y * 0.9;
