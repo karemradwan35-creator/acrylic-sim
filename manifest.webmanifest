@@ -1,6 +1,6 @@
 {
-  "name": "Impasto — Paint Simulator",
-  "short_name": "Impasto",
+  "name": "Seshat — Paint Simulator",
+  "short_name": "Seshat",
   "description": "Realistic acrylic and watercolour paint simulator",
   "start_url": "./app.html",
   "scope": "./",
