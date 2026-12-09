@@ -522,6 +522,7 @@ input[type=number]::-webkit-inner-spin-button{display:none}
   <div class="r"><span>Recording</span><div class="chips" id="recMode"><button data-m="live">Live</button><button data-m="tl">Timelapse</button></div></div>
   <div class="r"><span>Camera</span><div class="chips wrap" id="recCam"><button data-c="flat">Flat</button><button data-c="orbit">Orbit</button><button data-c="follow">Follow</button><button data-c="action">Action</button><button data-c="blur">Blur</button></div></div>
   <div class="r"><span>Video look</span><div class="chips" id="recLook"><button data-l="render">Render lighting</button><button data-l="paint">Painting view</button></div></div>
+  <div class="r"><span>Video quality</span><div class="chips" id="recQ"><button data-q="std">Standard</button><button data-q="hi">High</button><button data-q="max">Max</button></div></div>
   <div class="r"><span>Camera speed</span><div class="chips" id="recCs"><button data-s="0.5">Slow</button><button data-s="1">Normal</button><button data-s="1.6">Fast</button></div></div>
 <div class="r"><span>Frame shape</span><div class="chips" id="recAsp"><button data-a="s">Screen</button><button data-a="0.5625">9:16</button><button data-a="1.7778">16:9</button><button data-a="1">1:1</button><button data-a="0.8">4:5</button><button data-a="1.3333">4:3</button><button data-a="free">Free</button></div></div>
 <div class="btns"><button class="btn" id="recReset">Reset frame</button><button class="btn" id="recHide">Hide frame</button></div>
@@ -3272,8 +3273,9 @@ document.querySelectorAll('#look button').forEach(b => b.addEventListener('click
 
 /* ---------- screen recording of the painting (the canvas only, like the reference video) ---------- */
 const REC = {on:false, enc:false, mode:'live', cam:'flat', mr:null, chunks:[], mime:'', t0:0, tick:0, blob:null, cv:null, ctx:null, n:0, vt:0, next:0, frames:[], dt:100, fol:{x:0.5, y:0.5}, spd:0};
-REC.cs = 0.5; REC.look = 'render';
-try { REC.look = localStorage.getItem('acr_reclook') || 'render'; REC.cs = parseFloat(localStorage.getItem('acr_reccs') || '0.5') || 0.5; REC.mode = localStorage.getItem('acr_recmode') || 'live'; REC.cam = localStorage.getItem('acr_reccam') || 'flat'; } catch (_) {}
+REC.cs = 0.5; REC.look = 'render'; REC.q = 'std';
+const RQ = {std:{long:960, bps:5e6, jpg:0.72, cap:1200}, hi:{long:1280, bps:9e6, jpg:0.82, cap:800}, max:{long:1920, bps:16e6, jpg:0.9, cap:450}};
+try { REC.q = localStorage.getItem('acr_recq') || 'std'; if (!RQ[REC.q]) REC.q = 'std'; REC.look = localStorage.getItem('acr_reclook') || 'render'; REC.cs = parseFloat(localStorage.getItem('acr_reccs') || '0.5') || 0.5; REC.mode = localStorage.getItem('acr_recmode') || 'live'; REC.cam = localStorage.getItem('acr_reccam') || 'flat'; } catch (_) {}
 const recPill = $('#recPill'), recBox = $('#recBox'), recVid = $('#recVid');
 function fmtT(ms){ const t = Math.floor(ms / 1000); return String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0'); }
 function syncRecChips(){
@@ -3281,11 +3283,13 @@ function syncRecChips(){
   document.querySelectorAll('#recCam button').forEach(b => b.classList.toggle('on', b.dataset.c === REC.cam));
   document.querySelectorAll('#recCs button').forEach(b => b.classList.toggle('on', parseFloat(b.dataset.s) === REC.cs));
   document.querySelectorAll('#recLook button').forEach(b => b.classList.toggle('on', b.dataset.l === REC.look));
+  document.querySelectorAll('#recQ button').forEach(b => b.classList.toggle('on', b.dataset.q === REC.q));
 }
 document.querySelectorAll('#recMode button').forEach(b => b.addEventListener('click', () => { REC.mode = b.dataset.m; try { localStorage.setItem('acr_recmode', REC.mode); } catch (_) {} syncRecChips(); }));
 document.querySelectorAll('#recCam button').forEach(b => b.addEventListener('click', () => { REC.cam = b.dataset.c; try { localStorage.setItem('acr_reccam', REC.cam); } catch (_) {} syncRecChips(); }));
 document.querySelectorAll('#recCs button').forEach(b => b.addEventListener('click', () => { REC.cs = parseFloat(b.dataset.s); try { localStorage.setItem('acr_reccs', String(REC.cs)); } catch (_) {} syncRecChips(); }));
 document.querySelectorAll('#recLook button').forEach(b => b.addEventListener('click', () => { REC.look = b.dataset.l; try { localStorage.setItem('acr_reclook', REC.look); } catch (_) {} syncRecChips(); }));
+document.querySelectorAll('#recQ button').forEach(b => b.addEventListener('click', () => { REC.q = b.dataset.q; try { localStorage.setItem('acr_recq', REC.q); } catch (_) {} syncRecChips(); }));
 syncRecChips();
 const recSleep = ms => new Promise(r => setTimeout(r, ms));
 // source rectangle (device px, top-left origin) of what the video shows
@@ -3361,8 +3365,8 @@ function recFrame(){
   REC.n++; REC.vt += 1 / 30;
   if (REC.mode === 'tl') {
     const ent = {b:null}; REC.frames.push(ent);
-    REC.cv.toBlob(bl => { ent.b = bl; }, 'image/jpeg', 0.72);
-    if (REC.frames.length > 1200) { REC.frames = REC.frames.filter((_, i) => i % 2 === 0); REC.dt *= 2; }
+    REC.cv.toBlob(bl => { ent.b = bl; }, 'image/jpeg', RQ[REC.q].jpg);
+    if (REC.frames.length > RQ[REC.q].cap) { REC.frames = REC.frames.filter((_, i) => i % 2 === 0); REC.dt *= 2; }
   }
 }
 function recTick(now){
@@ -3378,7 +3382,7 @@ function setRecBlob(){
 function makeRecorder(){
   const stream = REC.cv.captureStream(30);
   const mime = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm', 'video/mp4'].find(t => MediaRecorder.isTypeSupported(t)) || '';
-  const mr = new MediaRecorder(stream, mime ? {mimeType:mime, videoBitsPerSecond:5000000} : {});
+  const mr = new MediaRecorder(stream, mime ? {mimeType:mime, videoBitsPerSecond:RQ[REC.q].bps} : {});
   REC.mime = mr.mimeType || mime || 'video/webm'; REC.chunks = [];
   mr.ondataavailable = e => { if (e.data && e.data.size) REC.chunks.push(e.data); };
   return mr;
@@ -3386,7 +3390,7 @@ function makeRecorder(){
 function startRec(){
   if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) { toast('Recording isn’t supported in this browser'); return; }
   try {
-    const F = recFrameGet(), long = 960, c = document.createElement('canvas'), ev = v => Math.max(2, Math.round(v / 2) * 2);
+    const F = recFrameGet(), long = RQ[REC.q].long, c = document.createElement('canvas'), ev = v => Math.max(2, Math.round(v / 2) * 2);
     if (F.a >= 1) { c.width = ev(long); c.height = ev(long / F.a); } else { c.height = ev(long); c.width = ev(long * F.a); }
     REC.cv = c; REC.ctx = c.getContext('2d');
     REC.ctx.fillStyle = '#000'; REC.ctx.fillRect(0, 0, c.width, c.height);
@@ -3510,7 +3514,7 @@ async function unpackProject(blob){
   gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, PW, PH, gl.RGBA, gl.UNSIGNED_BYTE, raw[5]);
   undoStack.length = 0; applySurface(); syncArChips(); syncQualChips(); layout(); dirty = true;
 }
-const APP_VERSION = '1.6.0';
+const APP_VERSION = '1.6.1';
 { const v = document.getElementById('verNote'); if (v) v.textContent = 'Impasto v' + APP_VERSION; }
 const IDBX = {
   db: null,
