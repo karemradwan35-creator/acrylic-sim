@@ -490,7 +490,8 @@ input[type=number]::-webkit-inner-spin-button{display:none}
 #recFab.open{background:rgba(255,70,60,.5);border-color:rgba(255,150,140,.95);color:#fff}
 #recFab.rec{background:rgba(255,40,40,.55);color:#fff}
 #recPanel .rp-h{font-size:11.5px;color:var(--muted);line-height:1.35}
-#recPanel #recReset{width:100%}
+#recPanel.dim{opacity:.1;pointer-events:none;transition:opacity .15s}
+#recPanel{transition:opacity .15s}
 #recFrame{position:fixed;left:0;top:0;z-index:15;pointer-events:none;border:2px solid rgba(255,107,97,.95);border-radius:4px;box-shadow:0 0 0 200vmax rgba(0,0,0,.34);transform-origin:50% 50%}
 #recFrame[hidden]{display:none}
 #recFrame i{position:absolute;pointer-events:auto;touch-action:none;background:rgba(255,90,80,.95);border:2px solid rgba(255,255,255,.85);box-shadow:0 2px 8px rgba(0,0,0,.4)}
@@ -522,7 +523,8 @@ input[type=number]::-webkit-inner-spin-button{display:none}
   <div class="r"><span>Camera</span><div class="chips wrap" id="recCam"><button data-c="flat">Flat</button><button data-c="orbit">Orbit</button><button data-c="follow">Follow</button><button data-c="action">Action</button><button data-c="blur">Blur</button></div></div>
   <div class="r"><span>Video look</span><div class="chips" id="recLook"><button data-l="render">Render lighting</button><button data-l="paint">Painting view</button></div></div>
   <div class="r"><span>Camera speed</span><div class="chips" id="recCs"><button data-s="0.5">Slow</button><button data-s="1">Normal</button><button data-s="1.6">Fast</button></div></div>
-<button class="btn" id="recReset">Reset frame</button>
+<div class="r"><span>Frame shape</span><div class="chips" id="recAsp"><button data-a="s">Screen</button><button data-a="0.5625">9:16</button><button data-a="1.7778">16:9</button><button data-a="1">1:1</button><button data-a="0.8">4:5</button><button data-a="1.3333">4:3</button><button data-a="free">Free</button></div></div>
+<div class="btns"><button class="btn" id="recReset">Reset frame</button><button class="btn" id="recHide">Hide frame</button></div>
 <button class="btn" id="recBtn">Start recording</button>
 </div>
 <button id="lmBtn" aria-label="Lighting mode">Studio</button>
@@ -648,6 +650,7 @@ input[type=number]::-webkit-inner-spin-button{display:none}
   <p id="autoNote" style="margin:2px 2px 0;font-size:12px;opacity:.65">Your painting is saved automatically on this device.</p>
   <input type="file" id="prjFile" accept=".acrp,application/octet-stream" hidden>
   <div class="btns"><button class="btn danger" id="clear">Clear canvas</button></div>
+  <p id="verNote" style="margin:10px 2px 0;font-size:12px;opacity:.55;text-align:center"></p>
 </div>
 
 <div id="tray" hidden></div>
@@ -3291,25 +3294,36 @@ function recSrc(){
     const F = recFrameGet(), c = Math.cos(V.rot), sn = Math.sin(V.rot);
     const lx = (F.u - 0.5) * rc.w * V.z, ly = (F.v - 0.5) * rc.h * V.z;
     const px = rc.left + rc.w / 2 + V.px + (c * lx - sn * ly), py = rc.top + rc.h / 2 + V.py - (sn * lx + c * ly);
-    const hp = F.s * rc.h * V.z, wp = hp * cv.width / cv.height;
+    const hp = F.s * rc.h * V.z, wp = hp * F.a;
     let x = (px - wp / 2) * dpr, y = (py - hp / 2) * dpr, w = wp * dpr, h = hp * dpr;
     const x2 = Math.min(cv.width, x + w), y2 = Math.min(cv.height, y + h); x = Math.max(0, x); y = Math.max(0, y);
     return [x, y, Math.max(2, x2 - x), Math.max(2, y2 - y)];
   }
+  if (REC.cam !== 'flat' || REC.look === 'render') {
+    // camera views: crop the frame out of the full render (the camera is zoomed so the frame fits)
+    const F = recFrameGet(), asp = cv.width / cv.height, tanV = Math.tan(15 * Math.PI / 180), arC = TW / TH;
+    const dist0 = Math.max(0.5 / (0.78 * tanV), (arC / 2) / (0.85 * tanV * asp)), z = recZoom(F);
+    const fh = F.s * z / (2 * dist0 * tanV), fw = F.s * F.a * z / (2 * dist0 * tanV * asp);
+    const w = Math.min(1, fw) * cv.width, h = Math.min(1, fh) * cv.height;
+    return [(cv.width - w) / 2, (cv.height - h) / 2, w, h];
+  }
   return [0, 0, cv.width, cv.height];
+}
+function recZoom(F){
+  const tanV = Math.tan(15 * Math.PI / 180), asp = cv.width / cv.height, arC = TW / TH;
+  const dist0 = Math.max(0.5 / (0.78 * tanV), (arC / 2) / (0.85 * tanV * asp));
+  return 1.8 * dist0 * tanV / (F.s * Math.max(1, F.a / asp));
 }
 function recFrameGet(){
   const arC = TW / TH, asp = cv.width / cv.height;
-  if (!REC.F || REC.F.arC !== arC) REC.F = {u:0.5, v:0.5, s:Math.min(1, arC / asp), arC};
+  if (!REC.F || REC.F.arC !== arC) REC.F = {u:0.5, v:0.5, s:Math.min(1, arC / asp), a:asp, free:false, arC};
   return REC.F;
 }
 function recCamRender(){
   const c = REC.cam, vt = REC.vt * REC.cs, a = vt * 0.55, F = recFrameGet();
   const o = {yaw:RS.yaw, pitch:RS.pitch, zoom:RS.zoom, px:RS.px, py:RS.py, aper:RS.aper, bloom:RS.bloom, fol:RS.fol, rec:RS.rec};
   // zoom that makes the chosen frame fill the video
-  const tanV = Math.tan(15 * Math.PI / 180), asp = cv.width / cv.height, arC = TW / TH;
-  const dist0 = Math.max(0.5 / (0.78 * tanV), (arC / 2) / (0.85 * tanV * asp));
-  const zf = dist0 / (F.s / (1.8 * tanV));
+  const zf = recZoom(F);
   let yaw = o.yaw, pitch = o.pitch, zm = 1, aper = o.aper, bloom = o.bloom;
   const intro = Math.min(1, vt / 2.5), ease = intro * intro * (3 - 2 * intro);
   if (c === 'flat') { yaw = 0; pitch = 0; aper = 0; }
@@ -3327,7 +3341,7 @@ function recFrame(){
     const lean = (REC.cam === 'follow' || REC.cam === 'action' || REC.cam === 'blur') ? 0.45 : 0;
     let tx = F.u, ty = F.v;
     if (last && lean) {
-      const hx = F.s * asp / arC * 0.3, hy = F.s * 0.3;
+      const hx = F.s * F.a / arC * 0.3, hy = F.s * 0.3;
       tx += Math.max(-hx, Math.min(hx, (last.x / TW - F.u) * lean)); ty += Math.max(-hy, Math.min(hy, (last.y / TH - F.v) * lean));
     }
     const k = (REC.mode === 'tl' ? 0.07 : 0.025) * (0.5 + 0.5 * REC.cs); REC.f1 = REC.f1 || {x:tx, y:ty};
@@ -3372,10 +3386,8 @@ function makeRecorder(){
 function startRec(){
   if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) { toast('Recording isn’t supported in this browser'); return; }
   try {
-    const [, , sw, sh] = recSrc(), long = 960, sc = Math.min(1, long / Math.max(sw, sh));
-    const c = document.createElement('canvas');
-    if (REC.cam === 'flat' && REC.look === 'paint') { const s3 = long / Math.max(cv.width, cv.height); c.width = Math.max(2, Math.round(cv.width * s3 / 2) * 2); c.height = Math.max(2, Math.round(cv.height * s3 / 2) * 2); }
-    else { const s2 = long / Math.max(cv.width, cv.height); c.width = Math.max(2, Math.round(cv.width * s2 / 2) * 2); c.height = Math.max(2, Math.round(cv.height * s2 / 2) * 2); }
+    const F = recFrameGet(), long = 960, c = document.createElement('canvas'), ev = v => Math.max(2, Math.round(v / 2) * 2);
+    if (F.a >= 1) { c.width = ev(long); c.height = ev(long / F.a); } else { c.height = ev(long); c.width = ev(long * F.a); }
     REC.cv = c; REC.ctx = c.getContext('2d');
     REC.ctx.fillStyle = '#000'; REC.ctx.fillRect(0, 0, c.width, c.height);
     Object.assign(REC, {n:0, vt:0, frames:[], dt:100, next:0, spd:0, enc:false});
@@ -3419,8 +3431,9 @@ function stopRec(){
   else if (REC.mr && REC.mr.state !== 'inactive') REC.mr.stop();
 }
 
-$('#recFab').addEventListener('click', e => { e.stopPropagation(); const rp = $('#recPanel'); rp.hidden = !rp.hidden; $('#recFab').classList.toggle('open', !rp.hidden); $('#lmPop').hidden = true; });
-setInterval(() => { $('#recFab').classList.toggle('rec', REC.on); }, 400);
+$('#recFab').addEventListener('click', e => { e.stopPropagation(); const rp = $('#recPanel'); rp.hidden = !rp.hidden; if (!rp.hidden) REC.show = true; $('#recFab').classList.toggle('open', !rp.hidden); $('#lmPop').hidden = true; });
+let wasRec = false;
+setInterval(() => { $('#recFab').classList.toggle('rec', REC.on); if (wasRec && !REC.on) REC.show = false; wasRec = REC.on; }, 400);
 $('#recBtn').addEventListener('click', () => { $('#recPanel').hidden = true; $('#recFab').classList.remove('open'); if (REC.on) stopRec(); else startRec(); });
 recPill.addEventListener('click', stopRec);
 $('#recClose').addEventListener('click', () => { recBox.hidden = true; recVid.pause(); });
@@ -3497,6 +3510,8 @@ async function unpackProject(blob){
   gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, PW, PH, gl.RGBA, gl.UNSIGNED_BYTE, raw[5]);
   undoStack.length = 0; applySurface(); syncArChips(); syncQualChips(); layout(); dirty = true;
 }
+const APP_VERSION = '1.6.0';
+{ const v = document.getElementById('verNote'); if (v) v.textContent = 'Impasto v' + APP_VERSION; }
 const IDBX = {
   db: null,
   open(){ return this.db || (this.db = new Promise((res, rej) => { const r = indexedDB.open('acr_sim', 1); r.onupgradeneeded = () => r.result.createObjectStore('p'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); })); },
@@ -3543,20 +3558,20 @@ $('#prjFile').addEventListener('change', async e => {
 /* recording frame overlay: move / resize the part of the painting that gets filmed */
 const recFrameEl = $('#recFrame');
 function recFrameLayout(){
-  const vis = (!$('#recPanel').hidden || REC.on) && !RS.on && !STUDY.on && !MX.on;
+  const vis = (REC.show || REC.on) && !RS.on && !STUDY.on && !MX.on;
   if (recFrameEl.hidden === vis) recFrameEl.hidden = !vis;
   if (!vis) return;
   const F = recFrameGet(), c = Math.cos(V.rot), sn = Math.sin(V.rot);
   const lx = (F.u - 0.5) * rc.w * V.z, ly = (F.v - 0.5) * rc.h * V.z;
   const px = rc.left + rc.w / 2 + V.px + (c * lx - sn * ly), py = rc.top + rc.h / 2 + V.py - (sn * lx + c * ly);
-  const hp = F.s * rc.h * V.z, wp = hp * cv.width / cv.height;
+  const hp = F.s * rc.h * V.z, wp = hp * F.a;
   const t = 'translate(' + (px - wp / 2).toFixed(1) + 'px,' + (py - hp / 2).toFixed(1) + 'px) rotate(' + (-V.rot).toFixed(4) + 'rad)';
   if (recFrameEl._t !== t || recFrameEl._w !== wp) { recFrameEl.style.width = wp + 'px'; recFrameEl.style.height = hp + 'px'; recFrameEl.style.transform = t; recFrameEl._t = t; recFrameEl._w = wp; }
 }
 (function(){
   let drag = null;
   const centre = () => { const F = recFrameGet(), c = Math.cos(V.rot), sn = Math.sin(V.rot), lx = (F.u - 0.5) * rc.w * V.z, ly = (F.v - 0.5) * rc.h * V.z; return {x:rc.left + rc.w / 2 + V.px + (c * lx - sn * ly), y:rc.top + rc.h / 2 + V.py - (sn * lx + c * ly)}; };
-  const down = (kind) => e => { e.preventDefault(); e.stopPropagation(); e.target.setPointerCapture(e.pointerId); const F = recFrameGet(); drag = {kind, x:e.clientX, y:e.clientY, u:F.u, v:F.v, s:F.s, c:centre()}; };
+  const down = (kind) => e => { $('#recPanel').classList.add('dim'); e.preventDefault(); e.stopPropagation(); e.target.setPointerCapture(e.pointerId); const F = recFrameGet(); drag = {kind, x:e.clientX, y:e.clientY, u:F.u, v:F.v, s:F.s, c:centre()}; };
   const move = e => {
     if (!drag) return; const F = recFrameGet();
     if (drag.kind === 'mv') {
@@ -3564,15 +3579,30 @@ function recFrameLayout(){
       F.u = Math.max(0, Math.min(1, drag.u + (c * dx - sn * dy) / (rc.w * V.z)));
       F.v = Math.max(0, Math.min(1, drag.v + (-sn * dx - c * dy) / (rc.h * V.z)));
     } else {
-      const d0 = Math.hypot(drag.x - drag.c.x, drag.y - drag.c.y) || 1, d1 = Math.hypot(e.clientX - drag.c.x, e.clientY - drag.c.y);
-      F.s = Math.max(0.1, Math.min(1.8, drag.s * d1 / d0));
+      if (F.free) {
+        const c = Math.cos(V.rot), sn = Math.sin(V.rot), X = e.clientX - drag.c.x, Y = e.clientY - drag.c.y;
+        const lxp = Math.abs(c * X - sn * Y), lyp = Math.abs(-sn * X - c * Y);
+        F.s = Math.max(0.1, Math.min(1.8, 2 * lyp / (rc.h * V.z))); F.a = Math.max(0.3, Math.min(3.5, lxp / Math.max(8, lyp)));
+      } else {
+        const d0 = Math.hypot(drag.x - drag.c.x, drag.y - drag.c.y) || 1, d1 = Math.hypot(e.clientX - drag.c.x, e.clientY - drag.c.y);
+        F.s = Math.max(0.1, Math.min(1.8, drag.s * d1 / d0));
+      }
     }
   };
-  const up = () => { drag = null; };
+  const up = () => { drag = null; $('#recPanel').classList.remove('dim'); };
   const mv = recFrameEl.querySelector('.rf-mv'), rs = recFrameEl.querySelector('.rf-rs');
   mv.addEventListener('pointerdown', down('mv')); rs.addEventListener('pointerdown', down('rs'));
   [mv, rs].forEach(el => { el.addEventListener('pointermove', move); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); });
-  $('#recReset').addEventListener('click', () => { REC.F = null; recFrameGet(); });
+  const aspBtns = document.querySelectorAll('#recAsp button');
+  const syncAsp = () => { const F = recFrameGet(), sa = cv.width / cv.height; aspBtns.forEach(b => { const v = b.dataset.a; b.classList.toggle('on', F.free ? v === 'free' : (v === 's' ? Math.abs(F.a - sa) < 0.005 : Math.abs(F.a - parseFloat(v)) < 0.005)); }); };
+  aspBtns.forEach(b => b.addEventListener('click', () => {
+    const F = recFrameGet(), v = b.dataset.a;
+    if (v === 'free') F.free = true; else { F.free = false; F.a = v === 's' ? cv.width / cv.height : parseFloat(v); F.s = Math.min(F.s, 1, F.arC / F.a); }
+    syncAsp();
+  }));
+  $('#recFab').addEventListener('click', syncAsp);
+  $('#recHide').addEventListener('click', () => { REC.show = false; $('#recPanel').hidden = true; $('#recFab').classList.remove('open'); });
+  $('#recReset').addEventListener('click', () => { REC.F = null; recFrameGet(); syncAsp(); });
 })();
 function chipGroup(sel, attr, fn){
   document.querySelectorAll(sel + ' button').forEach(b => b.addEventListener('click', () => {
