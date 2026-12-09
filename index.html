@@ -3,24 +3,25 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Seshat — Acrylic &amp; Watercolour Paint Simulator</title>
 <meta name="description" content="A realistic paint simulator for your phone: thick acrylic, wet watercolour, real colour mixing and studio lighting.">
-<meta name="theme-color" content="#0e0f12">
+<meta name="theme-color" content="#0a0f1d">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Seshat"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Egyptian+Hieroglyphs&display=swap" rel="stylesheet">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <style>
-:root{--bg:#0e0f12;--card:#17191e;--ink:#f3efe7;--mute:#a7a39a;--gold:#e8be64;--line:rgba(255,255,255,.09)}
+:root{--bg:#0a0f1d;--card:#111a31;--ink:#eef2fb;--mute:#98a4c0;--gold:#7ba6ff;--deep:#2f5fd0;--line:rgba(255,255,255,.09)}
 *{box-sizing:border-box;margin:0}
 body{background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;line-height:1.55;-webkit-font-smoothing:antialiased}
 .wrap{max-width:1040px;margin:0 auto;padding:0 20px}
-.hero{padding:calc(env(safe-area-inset-top,0px) + 56px) 0 40px;text-align:center;background:radial-gradient(900px 420px at 50% -10%,rgba(232,190,100,.18),transparent 70%)}
-.tag{display:inline-block;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--gold);border:1px solid rgba(232,190,100,.4);border-radius:99px;padding:5px 12px}
+.hero{padding:calc(env(safe-area-inset-top,0px) + 56px) 0 40px;text-align:center;background:radial-gradient(900px 420px at 50% -10%,rgba(60,110,230,.28),transparent 70%)}
+.tag{display:inline-block;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--gold);border:1px solid rgba(123,166,255,.45);border-radius:99px;padding:5px 12px}
 h1{font-size:clamp(34px,7vw,64px);line-height:1.05;margin:18px 0 14px;font-weight:800;letter-spacing:-.02em}
 .lead{font-size:clamp(16px,2.4vw,20px);color:var(--mute);max-width:620px;margin:0 auto 26px}
-.btn{display:inline-block;background:var(--gold);color:#1a1405;font-weight:800;font-size:17px;padding:15px 30px;border-radius:99px;text-decoration:none;box-shadow:0 8px 30px rgba(232,190,100,.28)}
+.btn{display:inline-block;background:linear-gradient(135deg,#3d73e0,#7ba6ff);color:#fff;font-weight:800;font-size:17px;padding:15px 30px;border-radius:99px;text-decoration:none;box-shadow:0 8px 30px rgba(60,110,230,.4)}
 .btn.ghost{background:transparent;color:var(--ink);box-shadow:none;border:1px solid var(--line);margin-inline-start:10px}
 .note{margin-top:14px;font-size:13px;color:var(--mute)}
-.brand{font-weight:800;letter-spacing:.32em;color:var(--gold);font-size:20px;margin:0 0 16px .32em}.logo{border-radius:20px;margin-bottom:14px;box-shadow:0 10px 30px rgba(0,0,0,.5)}.heroimg{margin:38px auto 0;width:min(300px,70vw);border-radius:26px;border:1px solid var(--line);box-shadow:0 30px 80px rgba(0,0,0,.6)}
+.brand2{color:var(--mute);font-size:14px;margin:-8px 0 18px;letter-spacing:.04em}.hiero{font-family:"Noto Sans Egyptian Hieroglyphs",serif;font-size:34px;line-height:1;color:var(--gold);margin:-6px 0 8px;display:none}.hiero.ok{display:block}.brand{font-weight:800;letter-spacing:.32em;color:var(--gold);font-size:20px;margin:0 0 16px .32em}.logo{border-radius:20px;margin-bottom:14px;box-shadow:0 10px 30px rgba(0,0,0,.5)}.heroimg{margin:38px auto 0;width:min(300px,70vw);border-radius:26px;border:1px solid var(--line);box-shadow:0 30px 80px rgba(0,0,0,.6)}
 section{padding:54px 0;border-top:1px solid var(--line)}
 .row{display:flex;align-items:center;gap:40px}
 .row.rev{flex-direction:row-reverse}
@@ -48,7 +49,7 @@ footer{padding:50px 0 calc(env(safe-area-inset-bottom,0px) + 50px);text-align:ce
 @media(max-width:760px){.vids.one{grid-template-columns:minmax(0,300px)}.vids{grid-template-columns:1fr}.vids.tall{grid-template-columns:1fr 1fr;gap:12px}}
 </style></head><body>
 <header class="hero"><div class="wrap">
-<img class="logo" src="icon-192.png" alt="Seshat logo" width="84" height="84"><div class="brand">SESHAT</div><span class="tag">Paint simulator · Phone, tablet &amp; web</span>
+<img class="logo" src="icon-192.png" alt="Seshat logo" width="84" height="84"><div class="brand">SESHAT</div><div class="hiero" id="hiero" aria-hidden="true">𓏞</div><div class="brand2">Ancient Egyptian goddess of writing &amp; the arts</div><span class="tag">Paint simulator · Phone, tablet &amp; web</span>
 <h1>Paint with real paint.<br>Without the mess.</h1>
 <p class="lead">Thick acrylic with bristle grooves, wet watercolour, colours that actually mix, and studio light you can move while you paint.</p>
 <a class="btn" href="app.html">Open the simulator</a><button class="btn ghost" id="inst" hidden>Install app</button><a class="btn ghost" href="#features">See what's inside</a>
@@ -115,6 +116,7 @@ footer{padding:50px 0 calc(env(safe-area-inset-bottom,0px) + 50px);text-align:ce
 </div></footer>
 <script>
 if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(function(){});
+try{document.fonts.load('34px "Noto Sans Egyptian Hieroglyphs"',"\u{133DE}").then(function(f){if(f&&f.length)document.getElementById("hiero").classList.add("ok");});}catch(e){}
 var dp=null;addEventListener('beforeinstallprompt',function(e){e.preventDefault();dp=e;var b=document.getElementById('inst');b.hidden=false;b.onclick=function(){dp.prompt();dp=null;b.hidden=true;};});
 (function(){var v=[].slice.call(document.querySelectorAll('.vid video'));if(!('IntersectionObserver' in window))return;var io=new IntersectionObserver(function(es){es.forEach(function(e){var x=e.target;if(e.isIntersecting){x.preload='auto';var p=x.play();if(p&&p.catch)p.catch(function(){});}else x.pause();});},{threshold:.5});v.forEach(function(x){io.observe(x);});})();
 </script>
