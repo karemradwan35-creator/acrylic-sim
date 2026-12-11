@@ -508,6 +508,9 @@ input[type=number]::-webkit-inner-spin-button{display:none}
     inset calc(var(--ca) * 2px) 0 0 -1px rgba(255,70,100,calc(var(--ca) * .5)),inset calc(var(--ca) * -2px) 0 0 -1px rgba(70,160,255,calc(var(--ca) * .5)),
     calc(var(--ca) * -1.5px) 0 0 rgba(255,70,100,calc(var(--ca) * .3)),calc(var(--ca) * 1.5px) 0 0 rgba(70,160,255,calc(var(--ca) * .3)),0 12px 36px rgba(0,0,0,.32)}
 #bar svg,#pstrip svg,#tray svg,.sheet svg,#sheet svg{filter:drop-shadow(calc(var(--ca) * -0.7px) 0 rgba(255,60,90,calc(var(--ca) * .8))) drop-shadow(calc(var(--ca) * 0.7px) 0 rgba(60,150,255,calc(var(--ca) * .8)))}
+.perf .perfbox{flex:1;min-width:0}.perftrack{position:relative;height:10px;border-radius:6px;background:linear-gradient(90deg,#35c76f 0%,#e6c94a 55%,#e5533d 100%);opacity:.9}
+.perftrack i{position:absolute;top:50%;left:0;width:16px;height:16px;border-radius:50%;background:#fff;border:3px solid #35c76f;transform:translate(-50%,-50%);transition:left .35s ease,border-color .35s ease;box-shadow:0 1px 4px rgba(0,0,0,.4)}
+.perftxt{display:flex;justify-content:space-between;gap:8px;margin-top:6px;font-size:12.5px}.perftxt span{opacity:.65}
 </style>
 </head>
 <body>
@@ -640,6 +643,9 @@ input[type=number]::-webkit-inner-spin-button{display:none}
   <div class="r"><span>Canvas size</span><div class="chips wrap" id="arChips"><button data-ar="0.8" class="on">4:5</button><button data-ar="1">1:1</button><button data-ar="0.75">3:4</button><button data-ar="0.6667">2:3</button><button data-ar="0.7071">A4</button><button data-ar="0.5625">9:16</button><button data-ar="1.7778">16:9</button></div></div>
   <div class="r"><span>Custom size</span><div class="arcustom"><input type="number" id="arW" value="30" min="1" max="500" inputmode="decimal" aria-label="Width"><b>×</b><input type="number" id="arH" value="40" min="1" max="500" inputmode="decimal" aria-label="Height"><button class="btn" id="arApply">Apply</button></div></div>
   <div class="r"><span>Quality</span><div class="chips" id="qual"><button data-q="0">Normal</button><button data-q="1" class="on">High</button><button data-q="2">Ultra</button></div></div>
+  <div class="sec">Performance</div>
+  <div class="r perf"><span>Load</span><div class="perfbox" id="perfBox"><div class="perftrack"><i id="perfDot"></i></div><div class="perftxt"><b id="perfState">Measuring…</b><span id="perfNums"></span></div></div></div>
+  <p id="perfTip" style="margin:-2px 2px 6px;font-size:12px;opacity:.65"></p>
   <div class="sec">Drying</div>
   <div class="r"><span>Acrylic drying</span><div class="chips" id="dry"><button data-dry="0">None</button><button data-dry="90" class="on">Slow</button><button data-dry="25">Fast</button></div></div>
   <div class="r"><span>Paper wetness</span><div class="chips" id="wt"><button data-wt="8">Short</button><button data-wt="16" class="on">Medium</button><button data-wt="34">Long</button></div></div>
@@ -2829,11 +2835,13 @@ function curR(){
   if (pen) r *= (0.4 + 0.8 * pr) * (tool.shape ? 1 : tiltF);
   return r;
 }
+let tailK = 1;
+const spMul = () => [1, 0.85, 0.6][S.q] || 1;     // Ultra stamps more densely: smoother edges and stroke ends, more GPU work
 function curFlow(){
-  return S.flow * activeTool().flow * (pen ? (0.35 + 0.9 * pr) : 1);
+  return S.flow * activeTool().flow * (pen ? (0.35 + 0.9 * pr) : 1) * tailK;
 }
 function doStamp(x, y, step){
-  const tool = activeTool(), R = curR(), fl = curFlow();
+  const tool = activeTool(), R = curR(), fl = curFlow() * spMul();
   if (tool.pencil) { penStamp(x, y, R, Math.min(1, 0.5 * fl), false); return; }
   if (tool.mode === 3) penStamp(x, y, R, 0.5, true);
   if (tool.carry) carryPass(x, y, R, false, dir.x, dir.y);
@@ -2884,7 +2892,7 @@ function smoothMove(p){
 }
 function moveTo(p){
   const dx = p.x - last.x, dy = p.y - last.y, dist = Math.hypot(dx, dy);
-  const sp = Math.max(1.5, curR() * (activeTool().sp || 0.2));
+  const sp = Math.max(1.5, curR() * (activeTool().sp || 0.2) * spMul());
   if (dist < sp) return;
   const ux = dx / dist, uy = dy / dist;
   if (!hasDir) { dir = {x:ux, y:uy}; hasDir = true; if (activeTool().carry) carryPass(last.x, last.y, curR(), true, dir.x, dir.y); }
@@ -2897,6 +2905,20 @@ function moveTo(p){
   for (let k = 1; k <= n; k++) doStamp(last.x + ux * step * k, last.y + uy * step * k, step);
   last = {x:last.x + ux * step * n, y:last.y + uy * step * n};
   touchTimers();
+}
+// brush lift-off: the last stamps fade out along the stroke so the end tapers softly instead of stopping on a hard, ragged edge
+function liftTail(){
+  const t = activeTool();
+  if (!hasDir || !last || t.pencil || t.tube || t.carry || t.mode > 0.5 || t.stir || t.eyedrop) return;
+  const R = curR(), sp = Math.max(1.5, R * (t.sp || 0.2) * spMul()), n = S.q === 2 ? 9 : S.q === 1 ? 7 : 5;
+  const sv = {x:last.x, y:last.y};
+  for (let k = 1; k <= n; k++) {
+    tailK = Math.pow(1 - k / (n + 1), 1.6);
+    const x = sv.x + dir.x * sp * k, y = sv.y + dir.y * sp * k;
+    if (x < 0 || y < 0 || x > TW || y > TH) break;
+    doStamp(x, y, sp);
+  }
+  tailK = 1;
 }
 cv.addEventListener('pointerdown', e => {
   if (e.pointerType === 'mouse' && e.button !== 0 && e.button !== 5) return;
@@ -2930,6 +2952,7 @@ function endStroke(e){
   if (picking && e.pointerId === pid) { picking = false; finishPick(); return; }
   if (!drawing || e.pointerId !== pid) return;
   if (smRaw) { moveTo(smRaw); smRaw = null; }
+  liftTail();
   drawing = false; eraserTemp = false;
   try { cv.releasePointerCapture(pid); } catch (_) {}
   touchTimers();
@@ -3515,7 +3538,7 @@ async function unpackProject(blob){
   gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, PW, PH, gl.RGBA, gl.UNSIGNED_BYTE, raw[5]);
   undoStack.length = 0; applySurface(); syncArChips(); syncQualChips(); layout(); dirty = true;
 }
-const APP_VERSION = '1.6.2';
+const APP_VERSION = '1.6.3';
 { const v = document.getElementById('verNote'); if (v) v.textContent = 'Seshat v' + APP_VERSION; }
 const IDBX = {
   db: null,
@@ -4825,8 +4848,39 @@ function toast(t, ms = 2800){ toastEl.textContent = t; toastEl.classList.add('sh
 function hideToast(){ toastEl.classList.remove('show'); }
 
 /* ---------- main loop ---------- */
+/* ---------- performance meter (Settings): frame time from requestAnimationFrame, smoothed ---------- */
+const PERF = {last:0, ema:16.7, base:16.7, worst:0, hist:[]};
+function perfTick(now){
+  if (PERF.last) {
+    const d = now - PERF.last;
+    if (d > 0 && d < 1000) {
+      PERF.ema += (d - PERF.ema) * 0.08;
+      PERF.hist.push(d); if (PERF.hist.length > 90) PERF.hist.shift();
+      if (d < PERF.base * 1.15 && d > 4) PERF.base = Math.min(PERF.base * 0.999 + d * 0.001, 34);   // the display's own refresh interval
+    }
+  }
+  PERF.last = now;
+}
+setInterval(() => {
+  const box = document.getElementById('perfBox'); if (!box || !box.offsetParent || !PERF.hist.length) return;
+  const h = PERF.hist.slice().sort((a, b) => a - b);
+  const avg = PERF.ema, p95 = h[Math.min(h.length - 1, Math.floor(h.length * 0.95))];
+  const fps = 1000 / avg;
+  // load = how far frames stretch beyond the display's refresh interval (1 = flawless, 3+ = badly lagging)
+  const ratio = Math.max(avg, p95 * 0.7) / Math.max(8, PERF.base);
+  const lv = Math.max(0, Math.min(1, (ratio - 1.1) / 1.9));
+  const col = lv < 0.25 ? '#35c76f' : lv < 0.55 ? '#e6c94a' : '#e5533d';
+  const st = lv < 0.25 ? 'Smooth' : lv < 0.55 ? 'Busy' : 'Struggling';
+  document.getElementById('perfDot').style.left = (6 + lv * 88) + '%';
+  document.getElementById('perfDot').style.borderColor = col;
+  document.getElementById('perfState').textContent = st; document.getElementById('perfState').style.color = col;
+  let extra = ''; try { if (performance.memory) extra = ' · ' + Math.round(performance.memory.usedJSHeapSize / 1048576) + ' MB'; } catch (_) {}
+  document.getElementById('perfNums').textContent = Math.round(fps) + ' fps · ' + avg.toFixed(0) + ' ms' + extra;
+  document.getElementById('perfTip').textContent = lv >= 0.55 ? 'The device is struggling. Try Quality: Normal, a smaller canvas, or Recording quality: Standard.' : lv >= 0.25 ? 'Getting heavy. Ultra quality, recording and moving cameras use the most.' : '';
+}, 500);
 function frame(now){
   requestAnimationFrame(frame);
+  perfTick(now);
   tubeHoldTick();
   hoverTick();
   recFrameLayout();
