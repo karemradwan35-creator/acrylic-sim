@@ -511,6 +511,9 @@ input[type=number]::-webkit-inner-spin-button{display:none}
 .perf .perfbox{flex:1;min-width:0}.perftrack{position:relative;height:10px;border-radius:6px;background:linear-gradient(90deg,#35c76f 0%,#e6c94a 55%,#e5533d 100%);opacity:.9}
 .perftrack i{position:absolute;top:50%;left:0;width:16px;height:16px;border-radius:50%;background:#fff;border:3px solid #35c76f;transform:translate(-50%,-50%);transition:left .35s ease,border-color .35s ease;box-shadow:0 1px 4px rgba(0,0,0,.4)}
 .perftxt{display:flex;justify-content:space-between;gap:8px;margin-top:6px;font-size:12.5px}.perftxt span{opacity:.65}
+/* polished-metal swatches: bright specular, dark reflection band, own hue kept; works in every palette */
+.metal,.dab.metal,.psd.metal,.cgrid button.metal,.scrollrow button.dab.metal{background:radial-gradient(34% 24% at 30% 22%,rgba(255,255,255,.95),rgba(255,255,255,0) 72%),linear-gradient(118deg,rgba(255,255,255,0) 40%,rgba(255,255,255,.5) 47%,rgba(255,255,255,0) 54%),radial-gradient(circle at 50% 50%,rgba(0,0,0,0) 58%,rgba(0,0,0,.34) 100%),linear-gradient(150deg,var(--m3,#fff) 0%,var(--m1) 14%,var(--c) 30%,var(--m2) 47%,var(--c) 60%,var(--m1) 76%,var(--c) 92%,var(--m2) 100%)}
+.glitter,.dab.glitter,.psd.glitter,.cgrid button.glitter{background:radial-gradient(circle at 22% 30%,#fff 0 1.3px,transparent 2.2px),radial-gradient(circle at 68% 24%,#fff 0 1px,transparent 2px),radial-gradient(circle at 52% 66%,#fff 0 1.4px,transparent 2.4px),radial-gradient(circle at 80% 72%,#fff 0 1px,transparent 2px),radial-gradient(circle at 30% 78%,#fff 0 1px,transparent 2px),radial-gradient(34% 24% at 30% 22%,rgba(255,255,255,.9),rgba(255,255,255,0) 72%),radial-gradient(circle at 50% 50%,rgba(0,0,0,0) 58%,rgba(0,0,0,.3) 100%),linear-gradient(150deg,var(--m3,#fff) 0%,var(--m1) 14%,var(--c) 32%,var(--m2) 50%,var(--c) 66%,var(--m1) 84%,var(--c) 100%)}
 </style>
 </head>
 <body>
@@ -3015,10 +3018,10 @@ const TUBES = [['Titanium white','#f2efe8'],['Naples yellow','#e9d18b'],['Lemon 
                ['Crimson','#8a1730'],['Rose madder','#d44a73'],['Violet','#5b3a8c'],['Indigo','#27389b'],['Cobalt blue','#2b5aa8'],['Cerulean blue','#1d7fc0'],
                ['Phthalo green','#0b7a5a'],['Olive green','#6f7a3a'],['Burnt sienna','#8a4423'],['Burnt umber','#4a2f20'],['Raw umber','#6b5a3f'],['Payne’s grey','#3a4252'],['Ivory black','#191715']];
 const METALS = [
-  ['Gold','#e0b443',1,0.2,0.1],['Yellow gold (brass)','#c7a24a',1,0.1,0.1],['Silver','#cfd3d8',1,0.2,0.1],['Copper','#c9774a',1,0.15,0.1],
-  ['Bronze','#a9783e',0.95,0,0.1],['Rose gold','#e2a48f',1,0.2,0.1],['Chrome','#e9ecef',1,0.7,0],['Metallic grey','#6d737b',1,0.05,0.15],
-  ['Pearl','#f1ece6',0.45,0.3,0.55],['Glossy gold','#e5b94e',0.9,0.1,1],['Glossy silver','#d8dce2',0.9,0.1,1],['Metallic blue','#2f56a8',0.7,0.4,0.4],
-  ['Metallic red','#b3202a',0.6,0.6,0.3],['Metallic green','#1f7a5c',0.7,0.2,0.35],['Metallic purple','#6b3fa0',0.7,0.3,0.35]];
+  ['Gold','#e0b443',1,0.35,0.15],['Yellow gold (brass)','#c7a24a',1,0.25,0.15],['Silver','#cfd3d8',1,0.4,0.12],['Copper','#c9774a',1,0.3,0.15],
+  ['Bronze','#a9783e',1,0.2,0.15],['Rose gold','#e2a48f',1,0.35,0.12],['Chrome','#e9ecef',1,0.85,0],['Metallic grey','#6d737b',1,0.25,0.2],
+  ['Pearl','#f1ece6',0.6,0.35,0.6],['Glossy gold','#e5b94e',1,0.25,1],['Glossy silver','#d8dce2',1,0.3,1],['Metallic blue','#2f56a8',0.95,0.5,0.45],
+  ['Metallic red','#b3202a',0.9,0.65,0.35],['Metallic green','#1f7a5c',0.95,0.35,0.4],['Metallic purple','#6b3fa0',0.95,0.45,0.4]];
 const GLOSSY = [
   ['Plastic red','#d0201a',0,0.8,0],['Plastic orange','#f07a10',0,0.8,0],['Plastic yellow','#f2c500',0,0.8,0],['Plastic green','#1ca05a',0,0.8,0],
   ['Plastic blue','#1f55c9',0,0.8,0],['Gloss black','#161616',0,0.9,0],['Gloss white','#f4f4f2',0,0.8,0],['Matte black','#1b1a19',0,-0.8,0],['Matte grey','#8a8a88',0,-0.8,0]];
@@ -3037,7 +3040,7 @@ function markPressed(){
 }
 function matClass(b, hex){
   const mt = MATBYHEX[hex];
-  if (mt && mt.metal > 0.3) { b.classList.add('metal'); b.style.setProperty('--m1', shadeHex(hex, 0.62)); b.style.setProperty('--m2', shadeHex(hex, -0.5)); if (mt.flake > 0.5) b.classList.add('glitter'); }
+  if (mt && mt.metal > 0.3) { b.classList.add('metal'); b.style.setProperty('--m1', shadeHex(hex, 0.55)); b.style.setProperty('--m2', shadeHex(hex, -0.55)); b.style.setProperty('--m3', shadeHex(hex, 0.88)); if (mt.flake > 0.5) b.classList.add('glitter'); }
 }
 function renderStrip(){
   const el = $('#psSlots'); if (!el) return;
@@ -3074,7 +3077,7 @@ function dabEl(name, hex){
   const b = document.createElement('button');
   b.className = 'dab'; b.style.setProperty('--c', hex);
   const mt = MATBYHEX[hex];
-  if (mt && mt.metal > 0.3) { b.classList.add('metal'); b.style.setProperty('--m1', shadeHex(hex, 0.62)); b.style.setProperty('--m2', shadeHex(hex, -0.5)); if (mt.flake > 0.5) b.classList.add('glitter'); }
+  if (mt && mt.metal > 0.3) { b.classList.add('metal'); b.style.setProperty('--m1', shadeHex(hex, 0.55)); b.style.setProperty('--m2', shadeHex(hex, -0.55)); b.style.setProperty('--m3', shadeHex(hex, 0.88)); if (mt.flake > 0.5) b.classList.add('glitter'); }
   else if (mt && mt.gm > 0.4) b.classList.add('plastic');
   else if (mt && mt.gm < -0.4) b.classList.add('matte'); b.dataset.hex = hex; b.title = name;
   b.setAttribute('aria-label', name); b.setAttribute('aria-pressed', 'false');
@@ -3538,7 +3541,7 @@ async function unpackProject(blob){
   gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, PW, PH, gl.RGBA, gl.UNSIGNED_BYTE, raw[5]);
   undoStack.length = 0; applySurface(); syncArChips(); syncQualChips(); layout(); dirty = true;
 }
-const APP_VERSION = '1.6.3';
+const APP_VERSION = '1.6.4';
 { const v = document.getElementById('verNote'); if (v) v.textContent = 'Seshat v' + APP_VERSION; }
 const IDBX = {
   db: null,
