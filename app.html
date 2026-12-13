@@ -1951,13 +1951,12 @@ void main(){
     }
     if (uGlowOn > 0.5) {                                    // light spilling onto the surface around glowing paint
       vec3 acc = vec3(0.0);
-      for (int i = 0; i < 8; i++) {
-        float an = float(i) * 0.7853982;
-        vec2 o1 = vec2(cos(an), sin(an)) / uSize;
-        vec2 o2 = vec2(cos(an + 0.3927), sin(an + 0.3927)) / uSize;
-        vec2 u1 = uv + o1 * 9.0, u2 = uv + o2 * 22.0;
-        acc += texture(uT0, u1).rgb * clamp(-texture(uT1, u1).g, 0.0, 1.0) * 0.13;
-        acc += texture(uT0, u2).rgb * clamp(-texture(uT1, u2).g, 0.0, 1.0) * 0.075;
+      for (int i = 0; i < 6; i++) {
+        float an = float(i) * 1.0471976;
+        vec2 u1 = uv + vec2(cos(an), sin(an)) * 9.0 / uSize, u2 = uv + vec2(cos(an + 0.5236), sin(an + 0.5236)) * 22.0 / uSize;
+        float g1 = -texture(uT1, u1).g, g2 = -texture(uT1, u2).g;
+        if (g1 > 0.02) acc += texture(uT0, u1).rgb * min(g1, 1.0) * 0.2;
+        if (g2 > 0.02) acc += texture(uT0, u2).rgb * min(g2, 1.0) * 0.11;
       }
       diel += acc * 1.5 * (1.0 - glow) * aShow;
     }
@@ -2665,7 +2664,7 @@ function setDisp(u, w, h, persp, hdr){
   gl.uniform3f(u.uL, S.L.x, S.L.y, S.lz);
   gl.uniform1f(u.uRelief, S.relief);
   gl.uniform1f(u.uGloss, S.gloss);
-  gl.uniform1f(u.uGlowOn, S.glowUsed ? 1 : 0);
+  gl.uniform1f(u.uGlowOn, (S.glowUsed && performance.now() - navT > 220) ? 1 : 0);
   gl.uniform3f(u.uWall, wallLin[0], wallLin[1], wallLin[2]);
   gl.uniform3f(u.uBase, b[0], b[1], b[2]);
   gl.uniform4f(u.uShow, S.show.ref ? 1 : 0, S.show.pen ? 1 : 0, S.show.wc ? 1 : 0, S.show.acr ? 1 : 0);
@@ -3569,7 +3568,7 @@ async function unpackProject(blob){
   gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, PW, PH, gl.RGBA, gl.UNSIGNED_BYTE, raw[5]);
   undoStack.length = 0; applySurface(); syncArChips(); syncQualChips(); layout(); dirty = true;
 }
-const APP_VERSION = '1.7.0';
+const APP_VERSION = '1.7.1';
 { const v = document.getElementById('verNote'); if (v) v.textContent = 'Seshat v' + APP_VERSION; }
 const IDBX = {
   db: null,
@@ -3874,7 +3873,10 @@ $('#layBtn').addEventListener('click', () => openSheet('layers', 'layBtn'));
 
 /* view: pinch zoom, two-finger pan + rotate, wheel zoom, on-screen buttons */
 function updateView(){ $('#vPct').textContent = Math.round(V.z * 100) + '%'; $('#vpill').classList.toggle('idle', Math.abs(V.z - 1) < 0.002 && Math.abs(V.rot) < 0.002 && Math.abs(V.px) < 1 && Math.abs(V.py) < 1); dirty = true; }
+let navT = 0;
+function navBusy(){ navT = performance.now(); clearTimeout(navBusy.t); navBusy.t = setTimeout(() => { dirty = true; }, 260); }
 function gestureStep(G0, G1, ratio, dth){
+  navBusy();
   const nz = Math.max(0.4, Math.min(12, V.z * ratio)); ratio = nz / V.z;
   const Cx = rc.left + rc.w / 2 + V.px, Cy = rc.top + rc.h / 2 + V.py;
   const vx = Cx - G0.x, vy = Cy - G0.y, c = Math.cos(dth), sn = Math.sin(dth);
@@ -3905,6 +3907,8 @@ cv.addEventListener('pointermove', e => {
   if (tpt.size >= 2 && gest) {
     const g = gestState();
     let dth = -(g.ang - gest.ang); if (dth > Math.PI) dth -= 2 * Math.PI; if (dth < -Math.PI) dth += 2 * Math.PI;
+    g.rotAcc = (gest.rotAcc || 0) + dth; g.rotOn = gest.rotOn;
+    if (!g.rotOn) { if (Math.abs(g.rotAcc) > 0.2) g.rotOn = true; dth = 0; }      // ~11 degrees of deliberate twist before rotation kicks in
     gestureStep(gest.G, g.G, g.d / gest.d, dth);
     gest = g;
     e.stopImmediatePropagation();
@@ -3960,9 +3964,9 @@ cv.addEventListener('pointermove', e => {
   const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
   if (rptr.size === 1) { RS.yaw = clampN(RS.yaw + dx * 0.006, -1.1, 1.1); RS.pitch = clampN(RS.pitch + dy * 0.005, -0.7, 0.9); }
   else if (rptr.size === 2 && pinch0 > 0) {
-    const [a, b] = [...rptr.values()]; RS.zoom = clampN(zoom0 * Math.hypot(a.x - b.x, a.y - b.y) / pinch0, 0.6, 2.5);
+    const [a, b] = [...rptr.values()]; RS.zoom = clampN(zoom0 * Math.hypot(a.x - b.x, a.y - b.y) / pinch0, 0.2, 40);
     const m = {x:(a.x + b.x) / 2, y:(a.y + b.y) / 2};
-    if (rmid) { RS.px = clampN(RS.px + (m.x - rmid.x) * 2 / innerWidth, -1.6, 1.6); RS.py = clampN(RS.py - (m.y - rmid.y) * 2 / innerHeight, -1.6, 1.6); }
+    if (rmid) { RS.px = clampN(RS.px + (m.x - rmid.x) * 2 / innerWidth, -40, 40); RS.py = clampN(RS.py - (m.y - rmid.y) * 2 / innerHeight, -40, 40); }
     rmid = m;
   }
   dirty = true;
@@ -3971,7 +3975,7 @@ const endR = e => { if (!RS.on) return; e.stopImmediatePropagation(); rptr.delet
 cv.addEventListener('dblclick', e => { if (!RS.on) return; RS.px = 0; RS.py = 0; RS.zoom = 1; RS.yaw = -0.33; RS.pitch = 0.16; dirty = true; });
 cv.addEventListener('pointerup', endR, true);
 cv.addEventListener('pointercancel', endR, true);
-cv.addEventListener('wheel', e => { if (!RS.on) return; e.preventDefault(); RS.zoom = clampN(RS.zoom * (e.deltaY < 0 ? 1.08 : 0.93), 0.6, 2.5); dirty = true; }, {passive:false});
+cv.addEventListener('wheel', e => { if (!RS.on) return; e.preventDefault(); RS.zoom = clampN(RS.zoom * (e.deltaY < 0 ? 1.08 : 0.93), 0.2, 40); dirty = true; }, {passive:false});
 
 /* ---------- brush studio: shape / hair settings with a live stroke preview ---------- */
 const BR_PARAMS = [
