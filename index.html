@@ -48,12 +48,13 @@ footer{padding:50px 0 calc(env(safe-area-inset-bottom,0px) + 50px);text-align:ce
 .vid{background:var(--card);border:1px solid var(--line);border-radius:20px;overflow:hidden}.vid video{display:block;width:100%;height:auto;background:#000}.vids:not(.tall) .vid video{aspect-ratio:3/2;object-fit:cover}.vid.wide{grid-column:1/-1;width:100%;max-width:760px;justify-self:center}.vid p{font-size:15px;padding:12px 16px 16px;color:var(--mute)}.vid p b{color:var(--ink)}
 .vids.one{grid-template-columns:minmax(0,300px);margin-bottom:18px}.sub{color:var(--mute);margin-top:-4px}
 @media(max-width:760px){.vids.one{grid-template-columns:minmax(0,300px)}.vids{grid-template-columns:1fr}.vids.tall{grid-template-columns:1fr 1fr;gap:12px}}
+#instHelp{position:fixed;inset:0;background:rgba(3,6,16,.72);display:flex;align-items:center;justify-content:center;padding:20px;z-index:50}#instHelp[hidden]{display:none}.ih{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:22px 22px 18px;max-width:420px;width:100%;box-shadow:0 20px 60px rgba(0,0,0,.6)}.ih b{color:var(--ink)}.ih>b{display:block;font-size:18px;margin-bottom:10px}.ih ol{margin:0 0 16px;padding-left:20px;color:var(--mute);line-height:1.55}.ih li{margin:6px 0}
 </style></head><body>
 <header class="hero"><div class="wrap">
 <img class="logo" src="icon-192.png" alt="Seshat logo" width="84" height="84"><div class="brand">SESHAT</div><div class="hiero" id="hiero" aria-hidden="true">𓏞</div><div class="brand2">Ancient Egyptian goddess of writing &amp; the arts</div><span class="tag">Paint simulator · Phone, tablet &amp; web</span>
 <h1>Paint with real paint.<br>Without the mess.</h1>
 <p class="lead">Thick acrylic with bristle grooves, wet watercolour, colours that actually mix, and studio light you can move while you paint.</p>
-<a class="btn" href="app.html">Open the simulator</a><button class="btn ghost" id="inst" hidden>Install app</button><a class="btn ghost" href="#features">See what's inside</a>
+<a class="btn" href="app.html">Open the simulator</a><button class="btn ghost" id="inst">Install app</button><a class="btn ghost" href="#features">See what's inside</a>
 <p class="note">Best on a phone or tablet with a stylus. Works in Chrome and Safari, no install.</p>
 </div></header>
 
@@ -119,7 +120,22 @@ footer{padding:50px 0 calc(env(safe-area-inset-bottom,0px) + 50px);text-align:ce
 <script>
 if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(function(){});
 try{document.fonts.load('34px "Noto Sans Egyptian Hieroglyphs"',"\u{133DE}").then(function(f){if(f&&f.length)document.getElementById("hiero").classList.add("ok");});}catch(e){}
-var dp=null;addEventListener('beforeinstallprompt',function(e){e.preventDefault();dp=e;var b=document.getElementById('inst');b.hidden=false;b.onclick=function(){dp.prompt();dp=null;b.hidden=true;};});
-(function(){var v=[].slice.call(document.querySelectorAll('.vid video'));if(!('IntersectionObserver' in window))return;var io=new IntersectionObserver(function(es){es.forEach(function(e){var x=e.target;if(e.isIntersecting){x.preload='auto';var p=x.play();if(p&&p.catch)p.catch(function(){});}else x.pause();});},{threshold:.5});v.forEach(function(x){io.observe(x);});})();
+(function(){
+var dp=null,b=document.getElementById('inst'),st=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
+if(st){b.hidden=true;b.style.display='none';return;}
+var ios=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+addEventListener('beforeinstallprompt',function(e){e.preventDefault();dp=e;});
+var box=document.createElement('div');box.id='instHelp';box.hidden=true;
+box.innerHTML='<div class="ih"><b>Add Seshat to your Home Screen</b><ol id="ihSteps"></ol><button class="btn" id="ihClose">Got it</button></div>';
+document.body.appendChild(box);
+document.getElementById('ihClose').onclick=function(){box.hidden=true;};
+box.onclick=function(e){if(e.target===box)box.hidden=true;};
+b.onclick=function(){
+  if(dp){dp.prompt();dp=null;return;}
+  var steps=ios?['Open this page in <b>Safari</b> (on iPhone, Chrome and other browsers can also do it from their Share menu).','Tap the <b>Share</b> button (square with an arrow) at the bottom or top of the screen.','Scroll down and tap <b>Add to Home Screen</b>, then <b>Add</b>.']:['Open the browser menu (⋮ or ⋯).','Tap <b>Install app</b> or <b>Add to Home screen</b>.','Confirm. Seshat opens full screen from your home screen.'];
+  document.getElementById('ihSteps').innerHTML=steps.map(function(x){return '<li>'+x+'</li>';}).join('');
+  box.hidden=false;
+};
+})();
 </script>
 </body></html>
