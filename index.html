@@ -49,6 +49,7 @@ footer{padding:50px 0 calc(env(safe-area-inset-bottom,0px) + 50px);text-align:ce
 .vids.one{grid-template-columns:minmax(0,300px);margin-bottom:18px}.sub{color:var(--mute);margin-top:-4px}
 @media(max-width:760px){.vids.one{grid-template-columns:minmax(0,300px)}.vids{grid-template-columns:1fr}.vids.tall{grid-template-columns:1fr 1fr;gap:12px}}
 #instHelp{position:fixed;inset:0;background:rgba(3,6,16,.72);display:flex;align-items:center;justify-content:center;padding:20px;z-index:50}#instHelp[hidden]{display:none}.ih{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:22px 22px 18px;max-width:420px;width:100%;box-shadow:0 20px 60px rgba(0,0,0,.6)}.ih b{color:var(--ink)}.ih>b{display:block;font-size:18px;margin-bottom:10px}.ih ol{margin:0 0 16px;padding-left:20px;color:var(--mute);line-height:1.55}.ih li{margin:6px 0}
+.ios{max-width:440px;margin:18px auto 0;text-align:left;background:var(--card);border:1px solid rgba(123,166,255,.4);border-radius:16px;padding:14px 16px;font-size:14.5px;line-height:1.5;color:var(--mute)}.ios b{color:var(--ink)}.ios .bt{display:inline-block;background:var(--deep);color:#fff;font-size:11px;font-weight:800;letter-spacing:.12em;padding:2px 8px;border-radius:8px;margin-right:8px}.ios ol{margin:8px 0 8px;padding-left:20px}
 </style></head><body>
 <header class="hero"><div class="wrap">
 <img class="logo" src="icon-192.png" alt="Seshat logo" width="84" height="84"><div class="brand">SESHAT</div><div class="hiero" id="hiero" aria-hidden="true">𓏞</div><div class="brand2">Ancient Egyptian goddess of writing &amp; the arts</div><span class="tag">Paint simulator · Phone, tablet &amp; web</span>
@@ -125,6 +126,7 @@ var dp=null,b=document.getElementById('inst'),st=matchMedia('(display-mode: stan
 if(st){b.hidden=true;b.style.display='none';return;}
 var ios=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 addEventListener('beforeinstallprompt',function(e){e.preventDefault();dp=e;});
+if(ios){var nt=document.querySelector('.note');if(nt){var c=document.createElement('div');c.className='ios';c.innerHTML='<span class="bt">BETA</span><b>iPhone &amp; iPad support is in beta.</b> It should work, but it has not been tested on every device yet. To install it:<ol><li>Open this page in <b>Safari</b>.</li><li>Tap the <b>Share</b> button (square with an arrow).</li><li>Choose <b>Add to Home Screen</b>, then <b>Add</b>.</li></ol>Found a problem? Tell me what happened and on which iPhone.';nt.parentNode.insertBefore(c,nt.nextSibling);}}
 var box=document.createElement('div');box.id='instHelp';box.hidden=true;
 box.innerHTML='<div class="ih"><b>Add Seshat to your Home Screen</b><ol id="ihSteps"></ol><button class="btn" id="ihClose">Got it</button></div>';
 document.body.appendChild(box);
