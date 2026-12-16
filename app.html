@@ -2050,7 +2050,10 @@ void main(){
     vec3 acr = (uBoard > 0.5) ? mix(B0, s.rgb, smoothstep(0.003, 0.02, s.a * aShow)) : mix(uBase, s.rgb, aShow);
     float h = s.a * aShow;
     float wet = texture(uT1, uv).r * aShow;
-    acr = mix(acr, 1.0 - (1.0 - acr) * 0.925, smoothstep(0.05, 0.7, wet) * smoothstep(0.003, 0.05, h));
+    // wet acrylic is a touch lighter until it dries: a small lift in perceptual terms, so colours keep their strength
+    vec3 accG = sqrt(max(acr, vec3(0.0)));
+    accG = mix(accG, vec3(1.0), 0.03 * smoothstep(0.05, 0.7, wet) * smoothstep(0.003, 0.05, h));
+    acr = accG * accG;
     // watercolour layers as glazes (Beer-Lambert), reference print and graphite under the acrylic
     vec4 wa = texture(uWA, uv);
     float Wd = wa.r * uShow.z;
@@ -3960,7 +3963,7 @@ async function unpackProject(blob){
   gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, PW, PH, gl.RGBA, gl.UNSIGNED_BYTE, raw[5]);
   undoStack.length = 0; applySurface(); syncArChips(); syncQualChips(); layout(); dirty = true;
 }
-const APP_VERSION = '1.10.0';
+const APP_VERSION = '1.10.1';
 { const v = document.getElementById('verNote'); if (v) v.textContent = 'Seshat v' + APP_VERSION; }
 const IDBX = {
   db: null,
