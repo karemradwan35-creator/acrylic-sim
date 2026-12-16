@@ -275,6 +275,29 @@ body:has(#sheet:not([hidden])) #lmBtn,body:has(.sheet:not([hidden])) #lmBtn{visi
 
 /* palette strip pinned to the side, a few colours, tall and slim */
 #pstrip{position:fixed;inset-inline-start:7px;top:calc(env(safe-area-inset-top,0px) + 62px);width:42px;padding:7px 0 4px;background:var(--panel);border:1px solid var(--line);border-radius:14px;display:grid;justify-items:center;gap:7px;box-shadow:0 8px 24px rgba(0,0,0,.28);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);z-index:4}
+.psvary{width:30px;height:22px;border-radius:7px;border:0;padding:0;background:var(--panel-2);color:var(--ink);display:grid;place-items:center;position:relative;margin-top:-2px}
+.psvary svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:2.3;stroke-linecap:round}
+.psvary i{position:absolute;left:4px;bottom:2px;height:2.5px;border-radius:2px;background:#e2a44c;width:calc((100% - 8px) * var(--lv,0))}
+.psvary.off{opacity:.35}
+#varyPop{position:fixed;box-sizing:border-box;z-index:45;width:min(272px,calc(100vw - 76px));background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:12px 14px 13px;box-shadow:0 10px 30px rgba(0,0,0,.35);direction:ltr;text-align:left}
+#varyPop .vt{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+#varyPop .vt b{font-size:14.5px}
+#varyPop .vt span{font-size:12.5px;color:var(--muted)}
+#varyPop .vprev{height:24px;border-radius:7px;margin:10px 0 4px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.16)}
+#varyPop input{width:100%;margin:8px 0 2px;accent-color:#e2a44c}
+#varyPop .vl{display:flex;justify-content:space-between;gap:6px;font-size:11.5px;color:var(--muted)}
+#varyPop .vl #vpVal{color:var(--ink);font-weight:700}
+#varyPop p{margin:8px 0 0;font-size:12px;line-height:1.45;color:var(--muted)}
+#tour{position:fixed;inset:0;z-index:90;direction:ltr;text-align:left}
+#tour .hole{position:fixed;border-radius:14px;box-shadow:0 0 0 9999px rgba(6,9,18,.64);outline:2px solid #e2a44c;outline-offset:2px;pointer-events:none;transition:left .25s ease,top .25s ease,width .25s ease,height .25s ease}
+#tour .card{position:fixed;box-sizing:border-box;width:min(300px,calc(100vw - 32px));background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:16px;padding:14px 16px 12px;box-shadow:0 14px 40px rgba(0,0,0,.45);transition:left .25s ease,top .25s ease}
+#tour h4{margin:0 0 5px;font-size:15.5px}
+#tour p{margin:0 0 12px;font-size:13.5px;line-height:1.5;opacity:.88}
+#tour .tb{display:flex;align-items:center;gap:6px}
+#tour .tb small{color:var(--muted);margin-inline-end:auto;font-size:12px}
+#tour .tb button{border:0;border-radius:10px;padding:8px 14px;font-weight:700;font-size:13.5px}
+#tour .skip{background:transparent;color:var(--muted)}
+#tour .next{background:#e2a44c;color:#1a1206}
 .pscur{width:30px;height:30px;border-radius:8px;border:0;padding:0;background:var(--c,#27389b);box-shadow:inset 0 0 0 1px rgba(255,255,255,.2),0 0 0 2px var(--panel),0 0 0 3px var(--line)}
 #psSlots{display:grid;gap:7px;justify-items:center;padding-top:7px;border-top:1px solid var(--line);width:28px}
 .psd{width:26px;height:26px;border-radius:50%;border:0;padding:0;background:radial-gradient(60% 50% at 32% 26%,rgba(255,255,255,.35),rgba(255,255,255,0) 65%),var(--c);box-shadow:inset 0 0 0 1px rgba(0,0,0,.3),inset 0 -5px 7px rgba(0,0,0,.16)}
@@ -543,10 +566,18 @@ body:has(#sheet:not([hidden])) #lmBtn,body:has(.sheet:not([hidden])) #lmBtn{visi
 <div id="gpad" hidden aria-label="Water flow direction"><div id="gdot"></div></div>
 <div id="pstrip" aria-label="Colours">
   <button id="psCur" class="pscur" aria-label="Current colour"></button>
+  <button id="psVary" class="psvary" aria-label="Colour variation"><svg viewBox="0 0 24 24"><path d="M5 5v14" opacity=".45"/><path d="M9.7 5v14"/><path d="M14.3 5v14" opacity=".6"/><path d="M19 5v14" opacity=".85"/></svg><i></i></button>
   <div id="psSlots"></div>
   <div id="psFavs"><button id="favAdd" class="psopen" aria-label="Add favourite tools"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button><div id="favList"></div></div>
   <button id="psTray" class="psopen" aria-label="Mixing table"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="4"/><circle cx="8" cy="12" r="1.6"/><circle cx="13" cy="9.5" r="1.3"/><circle cx="14.5" cy="14.5" r="1.4"/></svg></button>
   <button id="psOpen" class="psopen" aria-label="Open colour board"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></button>
+</div>
+<div id="varyPop" hidden>
+  <div class="vt"><b>Colour variation</b><span id="vpTool"></span></div>
+  <div class="vprev" id="vpPrev"></div>
+  <input id="vpRange" type="range" min="0" max="100" step="1" aria-label="Colour variation">
+  <div class="vl"><span>One clean colour</span><span id="vpVal"></span><span>Very streaky</span></div>
+  <p>How unevenly the brush is loaded: lighter and deeper streaks in every stroke, and a little of the last colour, like a real brush.</p>
 </div>
 <div id="mixTop" hidden>
   <div class="mtbar">
@@ -628,7 +659,7 @@ body:has(#sheet:not([hidden])) #lmBtn,body:has(.sheet:not([hidden])) #lmBtn{visi
 </div>
 
 <div id="sheet" hidden>
-  <div class="btns"><button class="btn" id="infoOpen">ⓘ  Features &amp; help</button></div>
+  <div class="btns"><button class="btn" id="infoOpen">ⓘ  Features &amp; help</button><button class="btn" id="tourOpen">Quick tour</button></div>
   <div class="sec first">Look</div>
   <div class="r"><span>Style</span><div class="chips" id="look"><button data-look="impasto" class="on">Thick</button><button data-look="oil">Oil</button><button data-look="matte">Matte</button></div></div>
   <div class="r"><span>Paint relief</span><input id="relief" type="range" min="0.4" max="2.2" step="0.05" value="1.1"></div>
@@ -2764,9 +2795,8 @@ function resPass(x, y, R, reset, dx, dy, mx, my, ld, pick, vary, keep){
   CAR.c = nx;
 }
 // wipe the brush across the palette at p: 16 samples across the brush width become the streaks it carries
-function loadStrip(p){
-  STRIP.on = false;
-  if (!p || !MX.FB) return;
+function sampleStrip(p){
+  if (!p || !MX.FB) return null;
   const hw = Math.round(Math.max(10, Math.min(140, mixR() * 1.1))), w = hw * 2;
   const x0 = Math.max(0, Math.min(MX.w - w, Math.round(p.x) - hw)), y0 = Math.max(0, Math.min(MX.h - 3, Math.round(p.y) - 1));
   const b = readPx(MX.FB[MX.cur], 0, x0, y0, w, 3);
@@ -2780,12 +2810,58 @@ function loadStrip(p){
     }
     has.push(n > 0.02); col.push(n > 0.02 ? [r / n, g / n, bl / n] : null);
   }
-  if (has.filter(Boolean).length < 4) return;
+  if (has.filter(Boolean).length < 4) return null;
   for (let k = 0; k < 16; k++) if (!has[k]) {
     let d = 1; while (d < 16) { if (has[k - d]) { col[k] = col[k - d]; break; } if (has[k + d]) { col[k] = col[k + d]; break; } d++; }
   }
-  for (let k = 0; k < 16; k++) for (let c = 0; c < 3; c++) STRIP.cols[k * 3 + c] = Math.max(0.003, Math.min(0.997, col[k][c]));
-  STRIP.on = true;
+  const cols = new Float32Array(48), lo = [9, 9, 9], hi = [-9, -9, -9];
+  for (let k = 0; k < 16; k++) for (let c = 0; c < 3; c++) {
+    const v = Math.max(0.003, Math.min(0.997, col[k][c])), gv = Math.sqrt(v);
+    cols[k * 3 + c] = v; lo[c] = Math.min(lo[c], gv); hi[c] = Math.max(hi[c], gv);
+  }
+  // only a real mix counts: an evenly mixed pile loads one clean colour as before
+  const varied = Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) > 0.07;
+  return {cols, varied, hw};
+}
+function loadStrip(p){
+  STRIP.on = false;
+  const st = sampleStrip(p);
+  if (st && st.varied) { STRIP.cols.set(st.cols); STRIP.on = true; }
+  updateLoad();
+  return STRIP.on;
+}
+function stripCols(c48){ const a = []; for (let k = 0; k < 16; k++) a.push([c48[k * 3], c48[k * 3 + 1], c48[k * 3 + 2]]); return a; }
+function stripesCSS(cols){
+  const n = cols.length, st = [];
+  cols.forEach((c, i) => { const h = linToHex(c); st.push(h + ' ' + (i * 100 / n).toFixed(2) + '%', h + ' ' + ((i + 1) * 100 / n).toFixed(2) + '%'); });
+  return 'linear-gradient(90deg,' + st.join(',') + ')';
+}
+// a rough picture of what a streaky load of colour c looks like (the shader does the real thing per hair)
+function varyBands(c, v){
+  const W = [0.9, 0.89, 0.86];
+  return [0.75, -0.45, 0.2, -0.9, 0.5, -0.15].map(n => n > 0 ? c.map((x, i) => x + (W[i] - x) * n * 0.55 * v) : c.map(x => Math.pow(Math.max(x, 0.002), 1 - n * 0.95 * v)));
+}
+function VARY_OK(k){ const t = TOOLS[k]; return !!t && t.wc === 0 && !t.carry && !t.tube && !t.pencil && !t.eyedrop && t.mode !== 3 && !t.stir; }
+// the current-colour square shows what is on the brush: one colour, a streaky load, or the streaks taken from the palette
+function updateLoad(){
+  try {
+    const sw = document.getElementById('psCur'), vb = document.getElementById('psVary');
+    const ok = VARY_OK(S.tool), v = ok ? (TOOLS[S.tool].vary || 0) : 0;
+    let g = '';
+    if (STRIP.on && ok) g = stripesCSS(stripCols(STRIP.cols));
+    else if (v > 0.01) g = stripesCSS(varyBands(S.color, v));
+    if (sw) sw.style.background = g;
+    if (vb) { vb.classList.toggle('off', !ok); vb.style.setProperty('--lv', v); }
+    const pop = document.getElementById('varyPop');
+    if (pop && !pop.hidden) syncVaryPop();
+  } catch (_) {}
+}
+function syncVaryPop(){
+  const ok = VARY_OK(S.tool), v = ok ? (TOOLS[S.tool].vary || 0) : 0;
+  $('#vpTool').textContent = TOOLAR[S.tool] || '';
+  const r = $('#vpRange'); r.disabled = !ok; if (document.activeElement !== r) r.value = Math.round(v * 100);
+  $('#vpVal').textContent = ok ? Math.round(v * 100) + '%' : '—';
+  $('#vpPrev').style.background = ok ? stripesCSS(v > 0.01 ? varyBands(S.color, v) : [S.color]) : 'var(--panel-2)';
 }
 
 /* ---------- colour mixing table (wooden palette, knife, dollops) ---------- */
@@ -3364,6 +3440,7 @@ function renderStrip(){
     el.appendChild(b);
   });
   $('#psCur').style.setProperty('--c', S.hex);
+  updateLoad();
 }
 function renderQuick(){ renderStrip(); if (MX.on) renderSwatches(); const sw = $('#mixCurSw'); if (sw) sw.style.setProperty('--c', S.hex); const nm = $('#mixCurName'); if (nm) nm.textContent = NAMES[S.hex] || 'Custom colour'; markPressed(); }
 const SLOT_DEF = ['#d02a1c', '#f3e14d', '#27389b', '#f2efe8', '#8a4423', '#191715'];
@@ -3570,6 +3647,7 @@ function updateCats(){
 
 function setTool(name){
   S.tool = name;
+  setTimeout(updateLoad, 0);
   if (typeof brSheet !== 'undefined' && !brSheet.hidden) refreshBrushSheet();
   document.querySelectorAll('[data-tool]').forEach(x => x.classList.toggle('on', x.dataset.tool === name));
   updateCats();
@@ -3882,7 +3960,7 @@ async function unpackProject(blob){
   gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, PW, PH, gl.RGBA, gl.UNSIGNED_BYTE, raw[5]);
   undoStack.length = 0; applySurface(); syncArChips(); syncQualChips(); layout(); dirty = true;
 }
-const APP_VERSION = '1.9.2';
+const APP_VERSION = '1.10.0';
 { const v = document.getElementById('verNote'); if (v) v.textContent = 'Seshat v' + APP_VERSION; }
 const IDBX = {
   db: null,
@@ -4006,7 +4084,7 @@ addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLower
 $('#clear').addEventListener('click', () => { pushUndo(); clearAll(); clearPen(); dirty = true; closeSheet(); });
 
 const sheet = $('#sheet'), gear = $('#gear');
-const SHEET_IDS = ['sheet', 'layers', 'surfSheet', 'brushSheet', 'colorSheet', 'infoSheet', 'favSheet'];
+const SHEET_IDS = ['sheet', 'layers', 'surfSheet', 'brushSheet', 'colorSheet', 'infoSheet', 'favSheet', 'varyPop'];
 function closeSheet(){
   if (typeof closeTray === 'function') closeTray();
   SHEET_IDS.forEach(id => { const e = document.getElementById(id); if (e) e.hidden = true; });
@@ -4015,7 +4093,7 @@ function closeSheet(){
 /* tap on empty space closes any open menu */
 document.addEventListener('pointerdown', e => {
   if (e.target.closest && !e.target.closest('#recPanel,#recFab,#recFrame')) { const rp = document.getElementById('recPanel'); if (rp && !rp.hidden) { rp.hidden = true; document.getElementById('recFab').classList.remove('open'); } }
-  if (e.target.closest && e.target.closest('#recPanel,#recFab,#recFrame,.sheet,#sheet,#tray,#bar,#pstrip,#lmBtn,#lmPop,#confirm,#lightpad,#gpad,#shot,#recBox,#recPill,#mixTop,#mixBar,#stBar,#refBar,#miniPal,#toast,#rpanel,#vpill')) return;
+  if (e.target.closest && e.target.closest('#recPanel,#recFab,#recFrame,.sheet,#sheet,#tray,#bar,#pstrip,#lmBtn,#lmPop,#confirm,#lightpad,#gpad,#shot,#recBox,#recPill,#mixTop,#mixBar,#stBar,#refBar,#miniPal,#toast,#rpanel,#vpill,#varyPop,#tour')) return;
   closeSheet();
 }, true);
 function openSheet(id, btnId){
@@ -4346,6 +4424,7 @@ function setBr(p, v){
   const k = S.tool, t = TOOLS[k], key = p === 'load' ? 'drain' : p;
   t[key] = p === 'load' ? 1 / v : v;
   OV[k] = OV[k] || {}; OV[k][key] = t[key]; persistOV(); schedulePreview();
+  if (p === 'vary') { const si = document.querySelector('#brushSheet input[data-p="vary"]'); if (si && document.activeElement !== si) si.value = v; updateLoad(); }
 }
 function refreshBrushSheet(){
   const k = S.tool, ok = brushEditable(k);
@@ -4435,7 +4514,7 @@ $('#brushCfg').addEventListener('click', () => { openSheet('brushSheet'); if (!b
 $('#brDone').addEventListener('click', closeSheet);
 $('#brReset').addEventListener('click', () => {
   const k = S.tool; if (!brushEditable(k)) return;
-  Object.assign(TOOLS[k], JSON.parse(JSON.stringify(TOOLDEF[k]))); delete OV[k]; persistOV(); refreshBrushSheet();
+  Object.assign(TOOLS[k], JSON.parse(JSON.stringify(TOOLDEF[k]))); delete OV[k]; persistOV(); refreshBrushSheet(); updateLoad();
 });
 
 /* ---------- mixing table UI ---------- */
@@ -4517,7 +4596,7 @@ function exitMix(){
   applySurface(); layout(); dirty = true;
 }
 $('#mixClose').addEventListener('click', exitMix);
-$('#mixUse').addEventListener('click', () => { if (MX.hex) { pickColor(MX.hex, true); loadStrip(MX.pickP); } exitMix(); toast('Ready to paint', 1200); });
+$('#mixUse').addEventListener('click', () => { let mixed = false; if (MX.hex) { pickColor(MX.hex, true); mixed = loadStrip(MX.pickP); } exitMix(); toast(mixed ? 'Brush loaded with a streaky mix' : 'Ready to paint', 1400); });
 $('#mixSave').addEventListener('click', () => { const hex = MX.hex || S.hex; saveColor(hex); addToSlots(hex); toast('Colour saved and added to the strip', 1600); });
 $('#mixClear').addEventListener('click', () => { clearMix(); MX.hex = null; $('#mixCur').style.setProperty('--c', 'transparent'); updateMatch(); });
 $('#mixImp').addEventListener('click', () => $('#file').click());
@@ -4582,8 +4661,11 @@ function mixPickMove(p, e){
   MX.pickP = {x:p.x, y:p.y};
   const c = mixSampleColor(p);
   if (c) { MX.hex = linToHex(c); updateMatch(); }
-  ring.style.display = 'block'; ring.style.width = ring.style.height = '50px';
-  ring.style.background = MX.hex || 'transparent'; ring.style.left = e.clientX + 'px'; ring.style.top = (e.clientY - 64) + 'px';
+  // the ring above the finger shows exactly what the brush will take up: the streaks across its width
+  const st = sampleStrip(p), d = st ? Math.max(48, Math.min(110, 2 * st.hw * MX.rect.w / MX.w)) : 50;
+  ring.style.display = 'block'; ring.style.width = ring.style.height = d + 'px';
+  ring.style.background = st && st.varied ? stripesCSS(stripCols(st.cols)) : (MX.hex || 'transparent');
+  ring.style.left = e.clientX + 'px'; ring.style.top = (e.clientY - d / 2 - 40) + 'px';
 }
 function updateMixRing(e){
   if (MX.tool === 'pick') { if (!MX.drawing) ring.style.display = 'none'; return; }
@@ -4729,7 +4811,11 @@ const tblEnd = e => {
   TBL.drawing = false; MX.drawing = false; try { cv.releasePointerCapture(e.pointerId); } catch (_) {}
   gl.useProgram(P.stamp.p); gl.uniform1f(P.stamp.u.uTexInf, S.texInf);
   ring.style.display = 'none'; ring.style.background = '';
-  if (MX.tool === 'pick' && MX.hex) { pickColor(MX.hex, true); loadStrip(MX.pickP); if (tblPrevTool) { setTool(tblPrevTool); tblPrevTool = null; } }
+  if (MX.tool === 'pick' && MX.hex) {
+    pickColor(MX.hex, true);
+    if (tblPrevTool) { setTool(tblPrevTool); tblPrevTool = null; }
+    if (loadStrip(MX.pickP)) toast('Brush loaded with a streaky mix', 1600);
+  }
 };
 cv.addEventListener('pointerup', tblEnd, true); cv.addEventListener('pointercancel', tblEnd, true);
 
@@ -4898,6 +4984,7 @@ $('#csStrip').addEventListener('click', () => { addToSlots(S.hex); toast('Added 
   const sec = (icon, title, items) => '<details><summary>' + ic(icon) + title + '</summary><ul>' + items.map(i => '<li>' + i + '</li>').join('') + '</ul></details>';
   $('#infoSheet').innerHTML = '<div class="in"><h3>Features &amp; help</h3><p class="lead">A pocket studio for acrylic, watercolour and pencil with real-time lighting.</p>' +
   sec(IC.brush, 'Acrylic brushes', ['<b>Paste tube</b>: tap to squeeze a dollop, keep holding to squeeze more, drag while pressing to pipe a ribbon of paint.', '<b>Round, Sharp, Liner, Soft, Flat, Wide flat, Fan, Dry, Stipple, Grain</b> – <b>Sharp</b> gives crisp clean edges, <b>Liner</b> is a thin detail brush, <b>Stipple</b> dabs textured dots, <b>Grain</b> leaves a chalky dry texture.', '<b>Brush studio</b> (sliders icon next to the size) edits the selected brush: load, flow, smear, bristles, edge, noise and more. Changes are remembered.', '<b>Impasto lighting</b>: thick paint casts real highlights and shadows. Change the light with the pad (top right).', '<b>Relief, texture, grooves, gloss</b> live in Settings → Look. Presets: Impasto, Oil, Matte.']) +
+  sec('<path d="M5 5v14" opacity=".45"/><path d="M9.7 5v14"/><path d="M14.3 5v14" opacity=".6"/><path d="M19 5v14" opacity=".85"/>', 'Colour variation &amp; mixed loads', ['The <b>striped button</b> under your colour sets how streaky the brush load is. At 0 every stroke is one clean colour; higher values give lighter and deeper streaks and keep a little of the last colour.', 'Pick from the <b>palette on the table</b> where colours are only half mixed and the brush takes up the streaks under it. The ring shows what it will take, and the colour square turns striped.', 'Each brush keeps its own setting; the same slider is in <b>Brush Studio</b>.']) +
   sec(IC.knife, 'Knives &amp; blending', ['<b>Palette knife</b> picks paint up in strands and drags it, leaving ridges.', '<b>Blender</b> softens and mixes wet paint without adding new colour.', '<b>Swirl</b> twists the paint around the touch point for marbled, organic mixing.']) +
   sec(IC.water, 'Watercolour', ['<b>Wash, Fine, Dry, Water brush, Blotter</b> – pigment travels through water, settles into paper texture and darkens at the edges as it dries.', '<b>Gravity pad / phone tilt</b> makes wet paint run downhill.', 'Paper type changes absorbency and grain (Surface).', 'Drying speed is in Settings → Drying.']) +
   sec('<rect x="3" y="5" width="18" height="14" rx="4"/><circle cx="8" cy="12" r="1.6"/><circle cx="13" cy="9.5" r="1.3"/>', 'Mixing table', ['The <b>table button</b> on the colour strip puts a wooden palette on the table beside your canvas, like a real easel setup. It zooms, pans and rotates together with the canvas.', 'Use any brush with your current colour, the <b>knife</b> or <b>blender</b> to mix, <b>swirl</b> to stir, <b>eraser</b> to clean and the <b>picker</b> to load a mix as your painting colour.', 'Press the button again to hide it and return to your previous view.']) +
@@ -4910,6 +4997,90 @@ $('#csStrip').addEventListener('click', () => { addToSlots(S.hex); toast('Added 
   sec('<path d="M5 12h14M12 5l7 7-7 7"/>', 'Gestures', ['Pinch to zoom and drag with two fingers to move the canvas. Twist the two fingers clearly to rotate it.', 'Tap the percentage in the zoom pill to fit the canvas; ↻ turns it 90°. Use the undo button for the last stroke.']) + '</div>';
 })();
 $('#infoOpen').addEventListener('click', () => { const el = $('#infoSheet'), was = !el.hidden; closeSheet(); if (!was) el.hidden = false; });
+
+/* ================= colour variation, one tap from the colour ================= */
+$('#psVary').addEventListener('click', () => {
+  const pop = $('#varyPop'), was = !pop.hidden;
+  closeSheet();
+  if (was) return;
+  if (!VARY_OK(S.tool)) { toast('Colour variation is for the bristle brushes: Round, Flat, Fan and the rest', 2400); return; }
+  pop.hidden = false; syncVaryPop();
+  const b = $('#psVary').getBoundingClientRect(), sr = $('#pstrip').getBoundingClientRect();
+  const left = sr.left < innerWidth / 2 ? sr.right + 8 : sr.left - 8 - pop.offsetWidth;
+  pop.style.left = Math.max(8, left) + 'px';
+  pop.style.top = Math.max(8, Math.min(innerHeight - pop.offsetHeight - 8, b.top - 12)) + 'px';
+});
+$('#vpRange').addEventListener('input', e => {
+  const v = +e.target.value;
+  if (VARY_OK(S.tool)) setBr('vary', v / 100);
+  $('#vpVal').textContent = v + '%';
+  $('#vpPrev').style.background = stripesCSS(v > 1 ? varyBands(S.color, v / 100) : [S.color]);
+});
+updateLoad();
+
+/* ================= first-run tour of the controls ================= */
+const TOUR = [
+  {t:'Welcome to Seshat', p:'A quick look at the controls. It takes about half a minute.'},
+  {s:['#psCur', '#psSlots'], t:'Colours', p:'The big square shows the paint on your brush. Tap it for every colour and the colour board, or tap a slot underneath to load your brush.'},
+  {s:['#psVary'], t:'Colour variation', p:'How streaky the brush load is. At 0 every stroke is one clean colour; turn it up for lighter and deeper streaks, like a real brush.'},
+  {s:['#psFavs'], t:'Favourite tools', p:'Your go-to tools, one tap away. Tap + to add any tool, and hold one to remove it.'},
+  {s:['#psTray'], t:'Palette on the table', p:'Squeeze paint onto the palette and mix it with the knife. Pick from it with the Picker, and the brush takes up the streaks under it.'},
+  {s:['#tools'], t:'Tools', p:'Brushes, knives, watercolour and tools. Tap a group to see everything in it.'},
+  {s:['#brushCfg'], t:'Brush Studio', p:'Fine-tune the current brush: bristles, edges, paint pickup, colour variation and more.'},
+  {s:['#sizeWrap', '#undo'], t:'Size and undo', p:'Slide to set the brush size. The arrow undoes your last stroke.'},
+  {s:['#layBtn', '#renderBtn', '#gear'], t:'Layers, Render and Settings', p:'<b>Layers</b> keep parts of a painting apart. <b>Render</b> shows your painting like a photograph, ready to save. <b>Settings</b> hold the canvas, paint, drying and help.'},
+  {s:['#recFab', '#lightpad', '#lmBtn'], t:'Record and light', p:'Record a video or a timelapse of your painting. Drag the light to move it, and tap its name to change the mood.'},
+  {t:'Ready to paint', p:'Paint with a finger or a stylus. Pinch with two fingers to zoom, move and rotate. You can replay this tour from Settings.'}
+];
+function startTour(){
+  closeSheet();
+  const old = document.getElementById('tour'); if (old) old.remove();
+  const el = document.createElement('div'); el.id = 'tour';
+  el.innerHTML = '<div class="hole"></div><div class="card" role="dialog" aria-live="polite"><h4></h4><p></p><div class="tb"><small></small><button class="skip" type="button">Skip</button><button class="next" type="button">Next</button></div></div>';
+  document.body.appendChild(el);
+  const hole = el.querySelector('.hole'), card = el.querySelector('.card');
+  const rectOf = sels => {
+    let r = null;
+    sels.forEach(q => {
+      const n = document.querySelector(q); if (!n || n.closest('[hidden]')) return;
+      const b = n.getBoundingClientRect(), cs = getComputedStyle(n);
+      if (b.width < 2 || b.height < 2 || cs.visibility === 'hidden' || +cs.opacity < 0.05) return;
+      r = r ? {l:Math.min(r.l, b.left), t:Math.min(r.t, b.top), r:Math.max(r.r, b.right), b:Math.max(r.b, b.bottom)} : {l:b.left, t:b.top, r:b.right, b:b.bottom};
+    });
+    return r;
+  };
+  const steps = TOUR.filter(st => !st.s || rectOf(st.s));
+  let i = 0;
+  const show = () => {
+    const st = steps[i], r = st.s ? rectOf(st.s) : null, W = innerWidth, H = innerHeight, pad = 6;
+    card.querySelector('h4').textContent = st.t; card.querySelector('p').innerHTML = st.p;
+    card.querySelector('small').textContent = (i + 1) + ' / ' + steps.length;
+    card.querySelector('.next').textContent = i === steps.length - 1 ? 'Start painting' : 'Next';
+    card.querySelector('.skip').style.visibility = i === steps.length - 1 ? 'hidden' : '';
+    const side = r && r.r < W * 0.3;                                                  // a target in the colour strip
+    card.style.width = side ? Math.max(200, Math.min(300, W - r.r - 26)) + 'px' : '';
+    if (r) Object.assign(hole.style, {left:(r.l - pad) + 'px', top:(r.t - pad) + 'px', width:(r.r - r.l + 2 * pad) + 'px', height:(r.b - r.t + 2 * pad) + 'px', outlineColor:''});
+    else Object.assign(hole.style, {left:W / 2 + 'px', top:H / 2 + 'px', width:'0px', height:'0px', outlineColor:'transparent'});
+    const cw = card.offsetWidth, ch = card.offsetHeight; let x, y;
+    if (!r) { x = (W - cw) / 2; y = (H - ch) / 2; }
+    else if (side) { x = r.r + 14; y = (r.t + r.b) / 2 - ch / 2; }                  // the colour strip: beside it
+    else if (r.t > H * 0.55) { x = (r.l + r.r) / 2 - cw / 2; y = r.t - ch - 16; }      // the bottom bar: above it
+    else { x = (r.l + r.r) / 2 - cw / 2; y = r.b + 16; }                               // the top corner: below it
+    card.style.left = Math.max(12, Math.min(W - cw - 12, x)) + 'px';
+    card.style.top = Math.max(12, Math.min(H - ch - 12, y)) + 'px';
+  };
+  const end = () => { el.remove(); removeEventListener('resize', show); try { localStorage.setItem('acr_tour', '1'); } catch (_) {} };
+  card.querySelector('.next').addEventListener('click', () => { if (++i >= steps.length) end(); else show(); });
+  card.querySelector('.skip').addEventListener('click', end);
+  addEventListener('resize', show);
+  show();
+}
+$('#tourOpen').addEventListener('click', () => { closeSheet(); setTimeout(startTour, 120); });
+setTimeout(() => {
+  let seen = true; try { seen = !!localStorage.getItem('acr_tour'); } catch (_) {}
+  if (!seen && !RS.on && !MX.on && !STUDY.on) startTour();
+}, 1400);
+
 
 
 /* ================= move / scale / rotate the reference image ================= */
