@@ -652,6 +652,7 @@ body:has(#sheet:not([hidden])) #lmBtn,body:has(.sheet:not([hidden])) #lmBtn{visi
   <div class="r perf"><span>Load</span><div class="perfbox" id="perfBox"><div class="perftrack"><i id="perfDot"></i></div><div class="perftxt"><b id="perfState">Measuring…</b><span id="perfNums"></span></div></div></div>
   <p id="perfTip" style="margin:-2px 2px 6px;font-size:12px;opacity:.65"></p>
   <div class="sec">Drying</div>
+  <div class="r"><span>Paint body</span><div class="chips" id="body"><button data-body="0" class="on">Heavy</button><button data-body="1">Soft</button><button data-body="2">Fluid</button></div></div>
   <div class="r"><span>Acrylic drying</span><div class="chips" id="dry"><button data-dry="0">None</button><button data-dry="90" class="on">Slow</button><button data-dry="25">Fast</button></div></div>
   <div class="r"><span>Paper wetness</span><div class="chips" id="wt"><button data-wt="8">Short</button><button data-wt="16" class="on">Medium</button><button data-wt="34">Long</button></div></div>
   <div class="btns"><button class="btn" id="dryNow">Dry now</button><button class="btn" id="tiltW">Water by tilt</button></div>
@@ -832,26 +833,66 @@ uniform float uGroove;
 uniform float uSatK;
 uniform float uMixStyle;
 uniform float uStir;
+uniform vec2 uMove;
+uniform float uUseRes;
+uniform float uPlow;
+uniform float uGap;
+uniform float uPress;
 layout(location=0) out vec4 o0;
 layout(location=1) out vec4 o1;
 float hash11(float p){ p = fract(p*0.1031); p *= p + 33.33; p *= p + p; return fract(p); }
 ${NOISE}
 ${KM}
+float footMask(vec2 pp, out float oqx, out float oqy, out float orr){
+  vec2 d = pp - uCenter;
+  vec2 pv = vec2(-uDir.y, uDir.x);
+  float qx = dot(d, uDir) / uR;
+  float qy = dot(d, pv) / uR;
+  float r = length(vec2(qx, qy));
+  float mRound = 1.0 - smoothstep(uEdge, 1.0, r);
+  float rag = (vnoise(pp * 0.14 + uSeed * 3.1) - 0.5) * (1.0 - uBristle);
+  float mRect = (1.0 - smoothstep(0.86, 1.0, abs(qy) + rag * 0.22)) * (1.0 - smoothstep(uExt * 0.4, uExt, abs(qx) + rag * 0.1));
+  oqx = qx; oqy = qy; orr = r;
+  return mix(mRound, mRect, uBlade);
+}
+// paint the bristles squeeze out of the core this stamp: everything above the gap the hairs leave, while wet
+float plowOut(float h, float w, float mc){
+  return uPlow * 0.16 * mc * smoothstep(0.03, 0.4, w) * max(h - uGap, 0.0);
+}
+const float PL0 = 0.78;   // core: |lateral| < PL0 loses paint
+const float PL1 = 1.16;   // rim: PL0..PL1 receives it (ridges along both sides of the stroke)
 void main(){
   vec2 p = gl_FragCoord.xy;
   vec2 uv = p / uSize;
   vec4 s0 = texture(uT0, uv);
   vec4 b0 = texture(uT1, uv);
-  vec2 d = p - uCenter;
   vec2 pv = vec2(-uDir.y, uDir.x);
-  float qx = dot(d, uDir) / uR;
-  float qy = dot(d, pv) / uR;
-  float r = length(vec2(qx, qy));
-    float mRound = 1.0 - smoothstep(uEdge, 1.0, r);
-  float rag = (vnoise(p * 0.14 + uSeed * 3.1) - 0.5) * (1.0 - uBristle);
-  float mRect = (1.0 - smoothstep(0.86, 1.0, abs(qy) + rag * 0.22)) * (1.0 - smoothstep(uExt * 0.4, uExt, abs(qx) + rag * 0.1));
-  float m = mix(mRound, mRect, uBlade);
-  if (m < 0.002) { o0 = s0; o1 = b0; return; }
+  float qx, qy, r;
+  float m = footMask(p, qx, qy, r);
+
+  // ---- plow: wet paint squeezed out from under the bristles piles up along both sides of the stroke.
+  // Each rim texel gathers what its matching core texel loses this stamp, so the paint is moved, not created.
+  float rimAdd = 0.0; vec4 rimS = vec4(0.0); vec4 rimB = vec4(0.0);
+  float aq = abs(qy);
+  if (uPlow > 0.001 && uMode < 2.5 && abs(uStir) < 0.0001 && aq > PL0 && aq < PL1) {
+    float src = (aq - PL0) / (PL1 - PL0) * PL0;
+    vec2 sp2 = p - pv * sign(qy) * (aq - src) * uR;
+    ivec2 isz2 = ivec2(uSize) - 1;
+    ivec2 si2 = clamp(ivec2(floor(sp2)), ivec2(0), isz2);
+    rimS = texelFetch(uT0, si2, 0); rimB = texelFetch(uT1, si2, 0);
+    float sqx, sqy, sr;
+    float ms = footMask(sp2, sqx, sqy, sr);
+    float mcs = ms * (1.0 - smoothstep(PL0 - 0.1, PL0, abs(sqy)));
+    float edgeFade = 1.0 - smoothstep(PL1 - 0.12, PL1, aq);
+    rimAdd = plowOut(rimS.a, rimB.r, mcs) * (PL0 / (PL1 - PL0)) * edgeFade;
+  }
+  if (m < 0.002) {
+    if (rimAdd < 1e-5) { o0 = s0; o1 = b0; return; }
+    float wr = rimAdd / (rimAdd + s0.a + 0.002);
+    o0 = vec4(clamp(mixKM(s0.rgb, rimS.rgb, wr), 0.003, 0.997), clamp(s0.a + rimAdd, 0.0, 4.0));
+    o1 = vec4(max(b0.r, rimB.r * smoothstep(0.0, 0.01, rimAdd)), mix(b0.g, rimB.g, wr), mix(b0.b, rimB.b, wr), mix(b0.a, rimB.a, wr));
+    return;
+  }
 
   vec3 c0 = s0.rgb; float h0 = s0.a; float w0 = b0.r; float g0 = b0.g;
 
@@ -901,7 +942,8 @@ void main(){
     nzMask = smoothstep(th - 0.12, th + 0.12, nz);
   }
 
-  vec2 sp = p - uDir * uStep;
+  vec2 mpv = vec2(-uMove.y, uMove.x);
+  vec2 sp = p - uMove * uStep;
   vec2 suv = sp / uSize;
   bool softT = (uBlur > 0.01) || (uMixStyle < 0.5);
   ivec2 sip = clamp(ivec2(floor(sp)), ivec2(0), ivec2(uSize) - 1);
@@ -921,7 +963,7 @@ void main(){
   float h1 = mix(h0, hs, t);
   float wIn = hs / (hs + h0 + 0.003);
   float wm = t * wIn;
-  float stk = vnoise(vec2(dot(p, uDir) * 0.012, dot(p, pv) * 0.2) + uSeed);
+  float stk = vnoise(vec2(dot(p, uMove) * 0.012, dot(p, mpv) * 0.2) + uSeed);
   float sel = smoothstep(stk - 0.15, stk + 0.15, wm);                  // folded streaks (marbling) instead of an even blur
   vec3 c1 = mixKM(c0, ss.rgb, mix(wm, sel, mix(0.18, 0.75, uMixStyle)));
   float w1 = mix(w0, ws, t);
@@ -933,12 +975,15 @@ void main(){
   float fi = clamp((qy * 0.5 + 0.5) * 16.0 - 0.5, 0.0, 15.0);
   int fi0 = int(floor(fi));
   vec4 cr = mix(texelFetch(uCarry, ivec2(fi0, 0), 0), texelFetch(uCarry, ivec2(min(fi0 + 1, 15), 0), 0), fract(fi));
-  vec3 brushCol = mix(uColor, cr.rgb, uUseCarry);
+  vec3 brushCol = mix(uColor, cr.rgb, max(uUseCarry, uUseRes * step(0.5, cr.a)));
   float sat = exp(-h1 * uSatK);
+  float twv = mix(weave(uv * vec2(350.0 * uAR, 350.0) * uWF), grain(uv), uPaperK);
+  float thP = (1.0 - uPress) * 0.85;
+  float touch = uPress > 0.999 ? 1.0 : mix(smoothstep(thP - 0.16, thP + 0.08, twv), 1.0, smoothstep(0.04, 0.3, h0));
+  dep *= touch;
   float dc = uFlow * 0.05 * dep * mix(1.0, 0.6 + 0.8 * rnd2, uBristle) * mix(1.0, cr.a, uUseCarry);
   float rcoord = (uBristle + uBlade > 0.5) ? abs(qy) : r;
-  dc *= 1.0 + 0.8 * smoothstep(0.68, 1.0, rcoord);
-  float twv = mix(weave(uv * vec2(350.0 * uAR, 350.0) * uWF), grain(uv), uPaperK);
+  dc *= 1.0 + 0.8 * (1.0 - min(uPlow * 1.6, 1.0)) * smoothstep(0.68, 1.0, rcoord);   // the plow builds real ridges instead
   dc *= max(0.25, 1.0 + uTexInf * 0.9 * (twv - 0.55));
   float dv = dc * sat;                                    // height gain is limited on thick paint, colour coverage is not
   float wetvol = min(h1, 0.25) * smoothstep(0.03, 0.45, w1); // the brush only works the top skin of wet paint
@@ -963,7 +1008,13 @@ void main(){
   float patEff = 1.0 + (pat - 1.0) * uGroove / (1.0 + 2.5 * Hm);
   float h3 = mix(h2, Hm * patEff, lv);
 
+  float mCore = m * (1.0 - smoothstep(PL0 - 0.1, PL0, aq));
+  float lost = plowOut(h0, w0, mCore);
+  h3 = max(h3 - lost, 0.0);
+  float wr = rimAdd / (rimAdd + h3 + 0.002);
+  if (rimAdd > 0.0) { c2 = mixKM(c2, rimS.rgb, wr); h3 += rimAdd; }
   float w2 = max(w1, smoothstep(0.001, 0.006, dc));
+  if (rimAdd > 0.0) { w2 = max(w2, rimB.r); mt2 = mix(mt2, rimB.g, wr); gm2 = mix(gm2, rimB.b, wr); fk2 = mix(fk2, 1.0 - rimB.a, wr); }
   float keepF = smoothstep(mix(0.0015, 0.004, uMixStyle), mix(0.008, 0.02, uMixStyle), h3);
   o0 = vec4(clamp(mix(uBase, c2, keepF), 0.003, 0.997), clamp(h3 * keepF, 0.0, 4.0));
   o1 = vec4(w2, clamp(mt2, -1.0, 1.0), clamp(gm2, -1.0, 1.0), 1.0 - clamp(fk2, 0.0, 1.0));
@@ -1126,6 +1177,57 @@ void main(){
   o = vec4(col, na);
 }`;
 
+
+/* the brush's own paint, one texel per strip of hairs: starts as the loaded colour and takes up the wet
+   paint it passes through, so a brush dragged through red keeps painting pinkish until it runs clean */
+const FS_RES = `#version 300 es
+precision highp float;
+uniform sampler2D uT0;
+uniform sampler2D uT1;
+uniform sampler2D uCarry;
+uniform vec2 uSize;
+uniform vec2 uCenter;
+uniform vec2 uDir;
+uniform vec2 uMove;
+uniform float uR;
+uniform float uReset;
+uniform vec3 uColor;
+uniform float uLoad;
+uniform float uPick;
+out vec4 o;
+${KM}
+void main(){
+  int i = int(gl_FragCoord.x);
+  if (uReset > 0.5) { o = vec4(uColor, 1.0); return; }
+  vec4 prev = texelFetch(uCarry, ivec2(i, 0), 0);
+  if (prev.a < 0.5) prev = vec4(uColor, 1.0);
+  float lat = (float(i) + 0.5) / 16.0 * 2.0 - 1.0;
+  vec2 pv = vec2(-uDir.y, uDir.x);
+  vec2 c = uCenter + pv * lat * uR * 0.9;
+  vec3 acc = vec3(0.0); float hsum = 0.0;
+  for (int k = 0; k < 4; k++) {
+    vec2 q = (c + uMove * (float(k) * 0.25 * uR)) / uSize;      // under the hairs and just ahead of them
+    vec4 sm = texture(uT0, q);
+    float hw = min(sm.a, 0.6) * smoothstep(0.03, 0.4, texture(uT1, q).r);
+    acc += sm.rgb * hw; hsum += hw;
+  }
+  vec3 col = prev.rgb;
+  if (hsum > 1e-4) {
+    float hAvg = hsum / 4.0;
+    // uptake grows with the wet paint underneath and falls with what the hairs still hold
+    float f = clamp(uPick * hAvg / (hAvg + 1.6 * uLoad + 0.05), 0.0, 0.5);
+    // light pigments (titanium white above all) scatter strongly, so a little dark paint does not swamp them:
+    // weight the taken-up paint by lightness before the Kubelka-Munk mix
+    vec3 canv = acc / hsum;
+    float la = dot(prev.rgb, vec3(0.2126, 0.7152, 0.0722)) + 0.03, lb = dot(canv, vec3(0.2126, 0.7152, 0.0722)) + 0.03;
+    float fc = f * lb / ((1.0 - f) * la + f * lb);
+    col = mixKM(prev.rgb, canv, fc);
+  }
+  vec4 pl = texelFetch(uCarry, ivec2(max(i - 1, 0), 0), 0);
+  vec4 pr = texelFetch(uCarry, ivec2(min(i + 1, 15), 0), 0);
+  if (min(pl.a, pr.a) > 0.5) col = mix(col, (pl.rgb + pr.rgb) * 0.5, 0.06);
+  o = vec4(col, 1.0);
+}`;
 
 const FS_STUDY = `#version 300 es
 precision highp float;
@@ -1322,19 +1424,51 @@ void main(){
   o1 = texelFetch(uT1, ip, 0);
 }`;
 
-/* acrylic wetness decay */
+/* acrylic drying + flow. Thin paint dries fast, thick impasto slowly; the film shrinks a little as water
+   leaves; while wet, paint slumps under its own weight unless its stiffness (yield stress) holds it up.
+   Flow between two texels is driven by the wetness of the higher (source) one, so paint is moved, never made. */
 const FS_STEP = `#version 300 es
 precision highp float;
 uniform sampler2D uT0;
 uniform sampler2D uT1;
 uniform float uDec;
+uniform float uLev;
+uniform float uYield;
 layout(location=0) out vec4 o0;
 layout(location=1) out vec4 o1;
+${KM}
 void main(){
   ivec2 ip = ivec2(gl_FragCoord.xy);
-  o0 = texelFetch(uT0, ip, 0);
+  ivec2 mxp = textureSize(uT0, 0) - 1;
+  vec4 s = texelFetch(uT0, ip, 0);
   vec4 b = texelFetch(uT1, ip, 0);
-  o1 = vec4(max(b.r - uDec, 0.0), b.g, b.b, b.a);
+  float h = s.a, w = b.r;
+  vec3 c = s.rgb;
+  float wIn = 0.0;
+  if (uLev > 0.0) {
+    ivec2 offs[4] = ivec2[4](ivec2(2, 0), ivec2(-2, 0), ivec2(0, 2), ivec2(0, -2));
+    float dh = 0.0, inflow = 0.0; vec3 inCol = vec3(0.0);
+    for (int k = 0; k < 4; k++) {
+      ivec2 q = clamp(ip + offs[k], ivec2(0), mxp);
+      vec4 n = texelFetch(uT0, q, 0);
+      float wn = texelFetch(uT1, q, 0).r;
+      float diff = n.a - h;
+      float ex = max(abs(diff) - uYield, 0.0);
+      float srcW = diff > 0.0 ? wn : w;
+      float f = 0.25 * uLev * smoothstep(0.05, 0.6, srcW) * ex;
+      if (diff > 0.0) { dh += f; inflow += f; inCol += n.rgb * f; wIn = max(wIn, wn); }
+      else dh -= f;
+    }
+    if (inflow > 1e-5) c = mixKM(c, inCol / inflow, inflow / (max(h, 0.0) + inflow + 0.001));
+    h = max(h + dh, 0.0);
+    if (inflow > 1e-4) w = max(w, wIn * smoothstep(0.0, 0.02, inflow));
+  }
+  // thin films dry quickly, a thick dollop takes several times longer
+  float rate = 1.0 / (0.35 + 1.6 * clamp(h, 0.0, 3.0));
+  float w1 = max(w - uDec * rate, 0.0);
+  h -= h * 0.14 * (w - w1);
+  o0 = vec4(c, h);
+  o1 = vec4(w1, b.g, b.b, b.a);
 }`;
 
 /* ---------- physically based watercolour (after Curtis et al. 1997) ----------
@@ -1847,6 +1981,7 @@ void main(){
     vec3 acr = (uBoard > 0.5) ? mix(B0, s.rgb, smoothstep(0.003, 0.02, s.a * aShow)) : mix(uBase, s.rgb, aShow);
     float h = s.a * aShow;
     float wet = texture(uT1, uv).r * aShow;
+    acr = mix(acr, 1.0 - (1.0 - acr) * 0.925, smoothstep(0.05, 0.7, wet) * smoothstep(0.003, 0.05, h));
     // watercolour layers as glazes (Beer-Lambert), reference print and graphite under the acrylic
     vec4 wa = texture(uWA, uv);
     float Wd = wa.r * uShow.z;
@@ -2019,6 +2154,7 @@ try {
     study:  program(VS_FULL, FS_STUDY),
     mesh:   program(VS_MESH, FS_MESH),
     carry:  program(VS_FULL, FS_CARRY),
+    res:    program(VS_FULL, FS_RES),
     wstamp: program(VS_STAMP, FS_WSTAMP),
     wcopy:  program(VS_STAMP, FS_WCOPY),
     wres:   program(VS_FULL, FS_WRES),
@@ -2081,6 +2217,8 @@ try { const v = localStorage.getItem('acr_q'); if (v !== null) q0 = Math.min(2, 
 const S = {smooth:0.45, tool:'fine', color:hex2lin('#27389b'), size:26, flow:1, relief:1.1, gloss:1, dry:90, waterTime:16, q:q0, surfType:'linen', groundHex:'#e4dfd3', hex:'#27389b', mat:{metal:0, gm:0, flake:0}, groove:0.8, satK:0.85, mixStyle:0, lInt:1, lTemp:0.2, shade:1, lmode:'studio', lz:0.5, ar:0.8, texInf:0.5, order:['ref','wc','pen','acr'], 
            pad:{x:-0.45, y:0.5}, grav:{x:0, y:0}, show:{ref:true, pen:true, wc:true, acr:true}, refOp:0.6, refT:{x:0, y:0, s:1, r:0}, refEdit:false, tilt:{x:0, y:0}, tiltOn:false, L:{x:-0.45, y:0.5}};
 S.ground = hex2lin('#e4dfd3');
+S.body = 0;
+try { const v = +localStorage.getItem('acr_body'); if (v >= 0 && v <= 2) S.body = v | 0; } catch (_) {}
 try { const v = parseFloat(localStorage.getItem('acr_ar')); if (v >= 0.4 && v <= 2.5) S.ar = v; } catch (_) {}
 const base = () => S.ground;
 const SURF = {
@@ -2092,25 +2230,26 @@ const SURF = {
   cotton:{name:'Smooth canvas', sub:'Cotton',   kind:'canvas', gf:1,   gc:1,    wf:1.7, amp:0.7,  abs:0.5},
   panel: {name:'Gesso panel',  sub:'Smooth',       kind:'paper',  gf:3.0, gc:0.35, wf:1,   amp:0.25, abs:0.35, bf:1.2}
 };
-const T = o => Object.assign({mode:0, shape:0, ext:0.3, bristle:0, flow:1, smear:0, level:0, blur:0, noise:0, nMul:1, cMin:1, sizeMul:1, drain:1, wc:0, w:null, pencil:0, sp:0.2, edge:0.8, eyedrop:0, carry:0, stir:0}, o);
+const T = o => Object.assign({mode:0, shape:0, ext:0.3, bristle:0, flow:1, smear:0, level:0, blur:0, noise:0, nMul:1, cMin:1, sizeMul:1, drain:1, wc:0, w:null, pencil:0, sp:0.2, edge:0.8, eyedrop:0, carry:0, stir:0, pick:0, plow:0, gap:0.12}, o);
 const TOOLS = {
   eyedrop:T({eyedrop:1, drain:0}),
   pencil:T({pencil:1, sizeMul:0.12, drain:0, sp:0.12}),
-  soft:  T({bristle:0.3, flow:0.85, smear:0.38, level:0.7, nMul:3.4, cMin:0.9, edge:0.3, sizeMul:1.1, drain:0.8}),
-  brush: T({bristle:1,    flow:1,   smear:0.34, level:0.6,  cMin:0.58, sizeMul:1}),
-  flat:  T({shape:1, ext:0.6, bristle:1, flow:1, smear:0.3, level:0.55, nMul:0.8, cMin:0.62, sizeMul:1.1}),
+  soft:  T({bristle:0.3, flow:0.85, smear:0.38, level:0.7, nMul:3.4, cMin:0.9, edge:0.3, sizeMul:1.1, drain:0.8, pick:0.27, plow:0.25, gap:0.16}),
+  brush: T({bristle:1,    flow:1,   smear:0.34, level:0.6,  cMin:0.58, sizeMul:1, pick:0.33, plow:0.6, gap:0.12}),
+  classic:T({bristle:1,   flow:1,   smear:0.34, level:0.6,  cMin:0.58, sizeMul:1, classic:1}),
+  flat:  T({shape:1, ext:0.6, bristle:1, flow:1, smear:0.3, level:0.55, nMul:0.8, cMin:0.62, sizeMul:1.1, pick:0.33, plow:0.7, gap:0.1}),
   tube:  T({tube:1, bristle:0, flow:2.6, smear:0, level:0.45, cMin:1, edge:0.98, sizeMul:1.3, sp:0.16, drain:0, nMul:1, satK:0.15, gm:0.7}),
-  streak:T({shape:1, ext:0.95, bristle:1, carry:1, flow:0.2, smear:0.85, level:0.3, blur:0.12, nMul:1, cMin:0.5, sizeMul:1.5, drain:0, sp:0.1}),
-  sharp: T({bristle:0,    flow:1,   smear:0.12, level:0.85, cMin:1,    edge:0.97, sizeMul:0.9,  sp:0.1,  drain:0.9}),
-  liner: T({bristle:0.15, flow:1,   smear:0.1,  level:0.7,  cMin:0.95, edge:0.95, sizeMul:0.32, sp:0.08, drain:0.6}),
-  stipple:T({bristle:0.8, flow:0.9, smear:0,    level:0.1,  noise:1, nMul:2.6, cMin:0.15, edge:0.9, sizeMul:1.25, sp:0.55, drain:0.9}),
-  bright:T({shape:1, ext:0.95, bristle:1, flow:1, smear:0.28, level:0.5, nMul:0.8, cMin:0.62, sizeMul:1.25}),
-  chalk: T({bristle:0,    flow:0.8, smear:0.05, level:0.05, noise:1, nMul:4, cMin:0.1, edge:0.85, sizeMul:1,    sp:0.12, drain:0.8}),
-  fan:   T({bristle:1,    flow:0.5, smear:0.5,  level:0.28, blur:0.15, noise:0.35, nMul:2.2, cMin:0.25, sizeMul:1.35, drain:1.3}),
-  dry:   T({bristle:0.5,  flow:0.9, smear:0.08, level:0.2,  noise:1, nMul:1.2, cMin:0.5, sizeMul:1.1, drain:0.7}),
-  knife: T({shape:1, ext:0.6, flow:0.6, smear:0.6, level:0.8, sizeMul:1.25, drain:0.45, carry:1}),
+  streak:T({shape:1, ext:0.95, bristle:1, carry:1, flow:0.2, smear:0.85, level:0.3, blur:0.12, nMul:1, cMin:0.5, sizeMul:1.5, drain:0, sp:0.1, plow:0.3, gap:0.08}),
+  sharp: T({bristle:0,    flow:1,   smear:0.12, level:0.85, cMin:1,    edge:0.97, sizeMul:0.9,  sp:0.1,  drain:0.9, pick:0.21, plow:0.4, gap:0.14}),
+  liner: T({bristle:0.15, flow:1,   smear:0.1,  level:0.7,  cMin:0.95, edge:0.95, sizeMul:0.32, sp:0.08, drain:0.6, pick:0.18, plow:0.15, gap:0.15}),
+  stipple:T({bristle:0.8, flow:0.9, smear:0,    level:0.1,  noise:1, nMul:2.6, cMin:0.15, edge:0.9, sizeMul:1.25, sp:0.55, drain:0.9, pick:0.15}),
+  bright:T({shape:1, ext:0.95, bristle:1, flow:1, smear:0.28, level:0.5, nMul:0.8, cMin:0.62, sizeMul:1.25, pick:0.33, plow:0.75, gap:0.09}),
+  chalk: T({bristle:0,    flow:0.8, smear:0.05, level:0.05, noise:1, nMul:4, cMin:0.1, edge:0.85, sizeMul:1,    sp:0.12, drain:0.8, pick:0.09}),
+  fan:   T({bristle:1,    flow:0.5, smear:0.5,  level:0.28, blur:0.15, noise:0.35, nMul:2.2, cMin:0.25, sizeMul:1.35, drain:1.3, pick:0.3, plow:0.2, gap:0.12}),
+  dry:   T({bristle:0.5,  flow:0.9, smear:0.08, level:0.2,  noise:1, nMul:1.2, cMin:0.5, sizeMul:1.1, drain:0.7, pick:0.18, plow:0.15}),
+  knife: T({shape:1, ext:0.6, flow:0.6, smear:0.6, level:0.8, sizeMul:1.25, drain:0.45, carry:1, plow:1, gap:0.03}),
   swirl: T({stir:0.14, sizeMul:1.2, drain:0, sp:0.12}),
-  blend: T({bristle:0.55, flow:0.3, smear:0.9, level:0.3,  blur:0.7, cMin:0.58, sizeMul:1.1, drain:0, carry:1}),
+  blend: T({bristle:0.55, flow:0.3, smear:0.9, level:0.3,  blur:0.7, cMin:0.58, sizeMul:1.1, drain:0, carry:1, plow:0.2, gap:0.1}),
   water: T({wc:1, sizeMul:1.3, drain:0.5, w:{water:0.16,  pig:0.045, dry:0,    smear:0.2,  kind:0}}),
   fine:  T({wc:1, sizeMul:0.5, drain:0.8, w:{water:0.09,  pig:0.05,  dry:0,    smear:0.1,  kind:0}}),
   drywc: T({wc:1, sizeMul:1.1, drain:0.9, w:{water:0.012, pig:0.035, dry:0.85, smear:0,    kind:0}}),
@@ -2122,6 +2261,7 @@ const TOOLDEF = JSON.parse(JSON.stringify(TOOLS));
 let OV = {};
 try { OV = JSON.parse(localStorage.getItem('acr_brush') || '{}') || {}; } catch (_) { OV = {}; }
 Object.keys(OV).forEach(k => { if (TOOLS[k]) Object.assign(TOOLS[k], OV[k]); });
+if (!OV.classic && OV.brush) { const o = Object.assign({}, OV.brush); delete o.pick; delete o.plow; delete o.gap; Object.assign(TOOLS.classic, o); }
 function persistOV(){ try { localStorage.setItem('acr_brush', JSON.stringify(OV)); } catch (_) {} }
 let dirty = true, wetUntil = 0, wcUntil = 0, lastStep = 0, lastW = 0;
 
@@ -2172,8 +2312,10 @@ if (!allocSim(...dimsFor(QB[S.q], S.ar))) {
 
 /* ---------- simulation passes ---------- */
 let WCREADY = false;
-function stamp(x, y, dx, dy, step, load, R, tool, flow, seed){
-  const half = R * (tool.mode > 0.5 && tool.mode < 2.5 ? 1.7 : 1.25) + 3;
+// per-stamp context set by the canvas brush (the mixing table and the brush preview use the defaults)
+const STK = {res:false, press:1, gapMul:1};
+function stamp(x, y, dx, dy, step, load, R, tool, flow, seed, mdx, mdy){
+  const half = R * (tool.mode > 0.5 && tool.mode < 2.5 ? 1.7 : (tool.plow > 0 ? 1.42 : 1.25)) + 3;
   gl.bindFramebuffer(gl.FRAMEBUFFER, FB[scr]);
   gl.viewport(0, 0, TW, TH);
   gl.useProgram(P.stamp.p);
@@ -2202,9 +2344,14 @@ function stamp(x, y, dx, dy, step, load, R, tool, flow, seed){
   gl.uniform1f(u.uCMin, tool.cMin);
   gl.uniform1f(u.uEdge, tool.edge);
   gl.uniform1f(u.uUseCarry, tool.carry || 0);
-  gl.uniform1f(u.uGroove, S.groove);
+  gl.uniform1f(u.uGroove, S.groove * BODY[S.body].groove);
   gl.uniform1f(u.uMixStyle, S.mixStyle);
   gl.uniform1f(u.uStir, tool.stir || 0);
+  gl.uniform2f(u.uMove, mdx == null ? dx : mdx, mdy == null ? dy : mdy);
+  gl.uniform1f(u.uUseRes, STK.res && tool.pick > 0 && !tool.carry ? 1 : 0);
+  gl.uniform1f(u.uPlow, tool.plow || 0);
+  gl.uniform1f(u.uGap, ((tool.gap != null ? tool.gap : 0.12) + (tool.carry ? 0 : 0.22 * load)) * STK.gapMul);
+  gl.uniform1f(u.uPress, STK.press);
   gl.uniform1f(u.uSatK, tool.satK != null ? tool.satK : S.satK);
   gl.uniform1f(u.uMetal, S.mat.metal); gl.uniform1f(u.uGlossMod, S.mat.gm + (tool.gm || 0)); gl.uniform1f(u.uFlake, S.mat.flake);
   gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, CAR.t[CAR.c]);
@@ -2253,12 +2400,16 @@ function copyFull(srcA, srcB, dstFbo){
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   dirty = true;
 }
-function stepPass(dec){
+// paint body: how far wet paint slumps (lev per ~150 ms step), the stiffness that keeps peaks (yield) and bristle grooves
+const BODY = [{lev:0.02, yld:0.25, groove:1}, {lev:0.1, yld:0.05, groove:0.75}, {lev:0.45, yld:0.0, groove:0.45}];
+function stepPass(dec, lev, yld){
   gl.bindFramebuffer(gl.FRAMEBUFFER, FB[scr]);
   gl.viewport(0, 0, TW, TH);
   gl.useProgram(P.step.p);
   bindTex(T0[cur], T1[cur]);
   gl.uniform1f(P.step.u.uDec, dec);
+  gl.uniform1f(P.step.u.uLev, lev || 0);
+  gl.uniform1f(P.step.u.uYield, yld || 0);
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   const t = cur; cur = scr; scr = t;
   dirty = true;
@@ -2551,18 +2702,33 @@ function carryPass(x, y, R, reset, dx, dy){
   CAR.c = nx;
 }
 
+function resPass(x, y, R, reset, dx, dy, mx, my, ld, pick){
+  const nx = 1 - CAR.c, u = P.res.u;
+  gl.bindFramebuffer(gl.FRAMEBUFFER, CAR.f[nx]);
+  gl.viewport(0, 0, 16, 1);
+  gl.useProgram(P.res.p);
+  bindTex(T0[cur], T1[cur]);
+  gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, CAR.t[CAR.c]);
+  gl.uniform2f(u.uSize, TW, TH); gl.uniform2f(u.uCenter, x, y); gl.uniform1f(u.uR, R);
+  gl.uniform2f(u.uDir, dx, dy); gl.uniform2f(u.uMove, mx, my);
+  gl.uniform1f(u.uReset, reset ? 1 : 0); gl.uniform3f(u.uColor, S.color[0], S.color[1], S.color[2]);
+  gl.uniform1f(u.uLoad, ld); gl.uniform1f(u.uPick, pick);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  CAR.c = nx;
+}
+
 /* ---------- colour mixing table (wooden palette, knife, dollops) ---------- */
 const MX = {on:false, w:960, h:1200, T0:null, T1:null, FB:null, cur:0, scr:1, tool:'mbrush', size:30, slot:0, ground:[0.40, 0.25, 0.14],
             rect:{left:0, top:0, w:100, h:125}, satK:0.4, load:1, drawing:false, pid:null, last:null, dir:{x:0, y:1}, hasDir:false, seed:1, hex:null, tubeHex:'#d02a1c', target:null, seeded:false, pickDown:false};
 const MTOOLS = {
-  mknife: T({shape:1, ext:0.9, flow:0.6, smear:0.6, level:0.85, sizeMul:1, carry:1}),
+  mknife: T({shape:1, ext:0.9, flow:0.6, smear:0.6, level:0.85, sizeMul:1, carry:1, plow:0.7, gap:0.04}),
   mblend: T({flow:0.35, smear:0.9, level:0.45, blur:0.8, edge:0.5, sizeMul:0.9, carry:1}),
   mclean: T({mode:3, flow:3, sizeMul:1.1}),
   blob:   T({flow:1, level:0.55, edge:0.55, sizeMul:1}),
   mbrush: T({flow:1.6, smear:0.1, level:0.5, edge:0.5, sizeMul:0.9}),
   mstir:  T({stir:0.14, sizeMul:1.15, drain:0, sp:0.12})
 };
-const BRUSHY = ['brush', 'flat', 'fan', 'dry', 'soft'];
+const BRUSHY = ['brush', 'classic', 'flat', 'fan', 'dry', 'soft'];
 function mixBrushTool(){
   const base = TOOLS[BRUSHY.includes(S.tool) ? S.tool : 'brush'];
   return Object.assign({}, base, {flow:Math.max(1.1, base.flow * 2.0), level:base.level * 0.75, smear:Math.max(base.smear, 0.25), wc:0});
@@ -2847,10 +3013,37 @@ function toTex(e){
   const u = lx / (rc.w * V.z) + 0.5, v = ly / (rc.h * V.z) + 0.5;
   return {x:u * TW, y:v * TH, inside:u >= 0 && u <= 1 && v >= 0 && v <= 1};
 }
+let bdir = {x:0, y:1}, penAz = null, spd = 0, spLast = null;
 function readPen(e){
   pr = Math.pow(Math.max(0.05, e.pressure || 0.5), 0.75);
   const tm = Math.hypot(e.tiltX || 0, e.tiltY || 0);
   tiltF = 1 + Math.min(1, tm / 70) * 0.6;
+  // which way the pen leans, in canvas space: a flat brush faces the hand, so pulling along it gives the wide mark
+  penAz = null;
+  if (tm > 8) {
+    const vx = Math.tan((e.tiltX || 0) * Math.PI / 180), vy = -Math.tan((e.tiltY || 0) * Math.PI / 180);
+    const c = Math.cos(V.rot), sn = Math.sin(V.rot), ax = c * vx + sn * vy, ay = -sn * vx + c * vy, l = Math.hypot(ax, ay);
+    if (l > 1e-3 && isFinite(l)) penAz = {x:ax / l, y:ay / l};
+  }
+}
+// hand speed in canvas texels per ms, smoothed over ~70 ms
+function trackSpeed(q, t){
+  if (!spLast) { spLast = {x:q.x, y:q.y, t}; return; }
+  if (!(t > spLast.t)) return;
+  const dt = t - spLast.t, v = Math.hypot(q.x - spLast.x, q.y - spLast.y) / dt;
+  spd += (v - spd) * Math.min(1, dt / 70);
+  spLast = {x:q.x, y:q.y, t};
+}
+// a flat head keeps its orientation: it follows the pen's lean, or turns only slowly with the stroke,
+// so curves go thick-thin like a real flat. It has no front, so a reversed stroke just flips it.
+function bladeTo(step, R){
+  const t = activeTool();
+  if (!(t.shape > 0.5) || t.stir || t.tube) { bdir = {x:dir.x, y:dir.y}; return; }
+  const tx = penAz ? penAz.x : dir.x, ty = penAz ? penAz.y : dir.y;
+  if (tx * bdir.x + ty * bdir.y < 0) bdir = {x:-bdir.x, y:-bdir.y};
+  const k = penAz ? 0.5 : 1 - Math.exp(-Math.max(step, 0) / (R * 2.6));
+  const nx = bdir.x + (tx - bdir.x) * k, ny = bdir.y + (ty - bdir.y) * k, l = Math.hypot(nx, ny) || 1;
+  bdir = {x:nx / l, y:ny / l};
 }
 const szScale = () => Math.sqrt(TW * TH / 1310720);
 function curR(){
@@ -2868,16 +3061,26 @@ function doStamp(x, y, step){
   const tool = activeTool(), R = curR(), fl = curFlow() * spMul();
   if (tool.pencil) { penStamp(x, y, R, Math.min(1, 0.5 * fl), false); return; }
   if (tool.mode === 3) penStamp(x, y, R, 0.5, true);
-  if (tool.carry) carryPass(x, y, R, false, dir.x, dir.y);
+  bladeTo(step, R);
+  if (tool.carry) carryPass(x, y, R, false, bdir.x, bdir.y);
   if (tool.tube) { tubeStamp(x, y, step, tool, R, fl); return; }
-  if (tool.wc !== 1) stamp(x, y, dir.x, dir.y, step, load, R, tool, fl, seed);
+  // a fast stroke lays less paint and breaks up sooner; a slow one is full and keeps its paint longer
+  const sN = (tool.wc !== 1 && tool.mode !== 3 && !tool.stir && !tool.classic) ? smooth01(0.9, 6.0, spd / szScale()) : 0;
+  if (tool.wc !== 1) {
+    const ld = load * (1 - 0.35 * sN);
+    if (tool.pick > 0 && !tool.carry) resPass(x, y, R, false, bdir.x, bdir.y, dir.x, dir.y, ld, tool.pick);
+    const pc = pen && !tool.classic;
+    STK.res = true; STK.press = pc ? pr : 1; STK.gapMul = pc ? 1.6 - 1.1 * pr : 1;
+    stamp(x, y, bdir.x, bdir.y, step, ld, R, tool, fl * (1.08 - 0.45 * sN), seed, dir.x, dir.y);
+    STK.res = false; STK.press = 1; STK.gapMul = 1;
+  }
   if (tool.wc >= 1) wStamp(x, y, dir.x, dir.y, step, load, R, tool, fl);
-  if (tool.drain > 0) load = Math.max(0.04, load - step * tool.drain / ((700 + R * 22) * szScale()));
+  if (tool.drain > 0) load = Math.max(0.04, load - step * tool.drain * (1 - 0.4 * sN) / ((700 + R * 22) * szScale()));
 }
 function touchTimers(){
   const now = performance.now(), tool = activeTool();
   if (tool.pencil) return;
-  if (tool.wc !== 1) wetUntil = now + S.dry * 1000 + 600;
+  if (tool.wc !== 1) wetUntil = now + wetSpan();
   if (tool.wc >= 1) wcUntil = now + S.waterTime * 1000 * 1.8 + 5000;
 }
 
@@ -2919,7 +3122,10 @@ function moveTo(p){
   const sp = Math.max(1.5, curR() * (activeTool().sp || 0.2) * spMul());
   if (dist < sp) return;
   const ux = dx / dist, uy = dy / dist;
-  if (!hasDir) { dir = {x:ux, y:uy}; hasDir = true; if (activeTool().carry) carryPass(last.x, last.y, curR(), true, dir.x, dir.y); }
+  if (!hasDir) {
+    dir = {x:ux, y:uy}; hasDir = true; bdir = penAz && activeTool().shape > 0.5 ? {x:penAz.x, y:penAz.y} : {x:ux, y:uy};
+    if (activeTool().carry) carryPass(last.x, last.y, curR(), true, bdir.x, bdir.y);
+  }
   else {
     let nx = dir.x * 0.6 + ux * 0.4, ny = dir.y * 0.6 + uy * 0.4;
     const l = Math.hypot(nx, ny) || 1; dir = {x:nx / l, y:ny / l};
@@ -2952,11 +3158,14 @@ cv.addEventListener('pointerdown', e => {
   const p = toTex(e); if (!p.inside) return;
   pen = e.pointerType === 'pen';
   eraserTemp = pen && (e.button === 5 || (e.buttons & 32) === 32);
-  if (pen) readPen(e); else { pr = 1; tiltF = 1; }
+  if (pen) readPen(e); else { pr = 1; tiltF = 1; penAz = null; }
+  spd = 0; spLast = {x:p.x, y:p.y, t:e.timeStamp};
+  bdir = penAz && activeTool().shape > 0.5 ? {x:penAz.x, y:penAz.y} : {x:dir.x, y:dir.y};
   closeSheet();
   if (activeTool().eyedrop) { picking = true; pid = e.pointerId; try { cv.setPointerCapture(pid); } catch (_) {} pickAt(p, e); return; }
   pushUndo();
   if (activeTool().carry) carryPass(p.x, p.y, curR(), true, dir.x, dir.y);
+  else if (activeTool().pick > 0) resPass(p.x, p.y, curR(), true, dir.x, dir.y, dir.x, dir.y, 1, 0);
   drawing = true; pid = e.pointerId; strokeT0 = performance.now(); cv.setPointerCapture(pid);
   load = 1; seed = Math.random() * 100; hasDir = false; last = {x:p.x, y:p.y}; smPt = {x:p.x, y:p.y}; smRaw = p;
   doStamp(p.x, p.y, 0);
@@ -2970,7 +3179,7 @@ cv.addEventListener('pointermove', e => {
   if (!drawing || e.pointerId !== pid) return;
   const evs = (e.getCoalescedEvents && e.getCoalescedEvents()) || [];
   const list = evs.length ? evs : [e];
-  for (const ev of list) { if (pen) readPen(ev); smoothMove(toTex(ev)); }
+  for (const ev of list) { if (pen) readPen(ev); const q = toTex(ev); trackSpeed(q, ev.timeStamp); smoothMove(q); }
 });
 function endStroke(e){
   if (picking && e.pointerId === pid) { picking = false; finishPick(); return; }
@@ -3234,9 +3443,10 @@ const IC = {
   eyedrop:'<path d="m2 22 1-1h3l9-9"/><path d="M3 21v-3l9-9"/><path d="m15 6 3.4-3.4a2.1 2.1 0 1 1 3 3L18 9l.4.4a2.1 2.1 0 1 1-3 3l-3.8-3.8a2.1 2.1 0 1 1 3-3l.4.4Z"/>',
   erase:'<path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/>'
 };
+IC.classic = IC.brush;
 const svgI = k => '<svg viewBox="0 0 24 24" aria-hidden="true">' + IC[k] + '</svg>';
 const CATS = [
-  {id:'acr', ar:'Brushes', tools:[['tube','Paste tube'], ['brush','Round'], ['sharp','Sharp'], ['liner','Liner'], ['soft','Soft'], ['flat','Flat'], ['bright','Wide flat'], ['streak','Wet blend'], ['fan','Fan'], ['dry','Dry brush'], ['stipple','Stipple'], ['chalk','Grain']]},
+  {id:'acr', ar:'Brushes', tools:[['tube','Paste tube'], ['brush','Round'], ['classic','Classic round'], ['sharp','Sharp'], ['liner','Liner'], ['soft','Soft'], ['flat','Flat'], ['bright','Wide flat'], ['streak','Wet blend'], ['fan','Fan'], ['dry','Dry brush'], ['stipple','Stipple'], ['chalk','Grain']]},
   {id:'knife', ar:'Knives', tools:[['knife','Knife'], ['blend','Blender'], ['swirl','Swirl']]},
   {id:'wc', ar:'Watercolour', tools:[['water','Wash'], ['fine','Fine'], ['drywc','Dry wash'], ['wbrush','Water brush'], ['blot','Blotter']]},
   {id:'util', ar:'Tools', tools:[['pencil','Pencil'], ['eyedrop','Picker'], ['erase','Eraser']]}
@@ -3569,7 +3779,7 @@ async function unpackProject(blob){
   gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, PW, PH, gl.RGBA, gl.UNSIGNED_BYTE, raw[5]);
   undoStack.length = 0; applySurface(); syncArChips(); syncQualChips(); layout(); dirty = true;
 }
-const APP_VERSION = '1.7.5';
+const APP_VERSION = '1.8.0';
 { const v = document.getElementById('verNote'); if (v) v.textContent = 'Seshat v' + APP_VERSION; }
 const IDBX = {
   db: null,
@@ -3669,7 +3879,11 @@ function chipGroup(sel, attr, fn){
     fn(b.dataset[attr]);
   }));
 }
-chipGroup('#dry', 'dry', v => { S.dry = +v; wetUntil = performance.now() + S.dry * 1000 + 600; });
+// thick paint can stay wet ~3x longer than the nominal time, and fluid paint keeps levelling with drying off
+const wetSpan = () => (S.dry > 0 ? S.dry * 4000 : 20000) + 600;
+chipGroup('#dry', 'dry', v => { S.dry = +v; wetUntil = performance.now() + wetSpan(); });
+chipGroup('#body', 'body', v => { S.body = +v; try { localStorage.setItem('acr_body', String(S.body)); } catch (_) {} wetUntil = performance.now() + wetSpan(); });
+document.querySelectorAll('#body button').forEach(x => x.classList.toggle('on', +x.dataset.body === S.body));
 chipGroup('#wt', 'wt', v => { S.waterTime = +v; });
 function syncQualChips(){ document.querySelectorAll('#qual button').forEach(x => x.classList.toggle('on', +x.dataset.q === S.q)); }
 chipGroup('#qual', 'q', v => {
@@ -3683,7 +3897,7 @@ chipGroup('#qual', 'q', v => {
 });
 syncQualChips();
 
-$('#dryNow').addEventListener('click', () => { stepPass(1.1); wStepPass(400); wStepPass(400); toast('Dry everything'); });
+$('#dryNow').addEventListener('click', () => { stepPass(60, 0, 0); wStepPass(400); wStepPass(400); toast('Dry everything'); });
 $('#undo').addEventListener('click', undo);
 addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); } });
 $('#clear').addEventListener('click', () => { pushUndo(); clearAll(); clearPen(); dirty = true; closeSheet(); });
@@ -3990,6 +4204,8 @@ const BR_PARAMS = [
   ['smear', 'Paint drag', 0, 1, 0.01],
   ['noise', 'Brush breakup', 0, 1, 0.01],
   ['blur', 'Blend softness', 0, 1, 0.01],
+  ['pick', 'Paint pickup (brush gets dirty)', 0, 1, 0.01],
+  ['plow', 'Paint push (side ridges)', 0, 1.5, 0.01],
   ['load', 'Stroke length', 0.4, 3, 0.05]
 ];
 const brSheet = $('#brushSheet');
@@ -4930,10 +5146,10 @@ function frame(now){
   const ex = tx - S.L.x, ey = ty - S.L.y;
   if (Math.abs(ex) + Math.abs(ey) > 1e-4) { S.L.x += ex * 0.3; S.L.y += ey * 0.3; dirty = true; }
   const t = performance.now();
-  if (S.dry > 0 && t < wetUntil && now - lastStep > 150) {
-    const dt = Math.min((now - lastStep) / 1000, 0.5);
+  if ((S.dry > 0 || S.body > 0) && t < wetUntil && now - lastStep > 150) {
+    const dt = Math.max(Math.min((now - lastStep) / 1000, 0.5), 0.05), bd = BODY[S.body];
     lastStep = now;
-    stepPass(Math.max(dt, 0.05) / S.dry);
+    stepPass(S.dry > 0 ? dt / S.dry : 0, Math.min(0.9, bd.lev * dt / 0.15), bd.yld);
   }
   if (t < wcUntil || S.tiltOn === 'water' || S.grav.x || S.grav.y) {
     const n = Math.min(3, Math.floor((now - lastW) / 33));
@@ -4951,7 +5167,7 @@ layout();
 requestAnimationFrame(frame);
 toast('Draw with your finger or a stylus. For watercolour pick “Wash” and a paper surface in Settings.', 5200);
 
-window.__sim = {pickColor, setRefImage, refEditOn, MODELS, useBuiltin, MESH, STUDY, enterStudy, studyPin, openColorSheet, S, RS, V, MX, REC, newCanvas, startRec, stopRec, enterMix, exitMix, addDollop, mixSampleColor, setTarget, saveColor, gestureStep, renderLayList, moveLayer, pick(h){ pickColor(h, true); }, setGround, applySurface, SURF, setTool, enterRender, exitRender, importCanvas(c){ setRefImage(c, c.width, c.height); }, sketch: sketchFromRef, undo, get rc(){ return rc; }, get TW(){ return TW; }, runW(n){ for (let i = 0; i < n; i++) wStepPass(); dirty = true; }, setGravity(x, y){ S.grav = {x, y}; wcUntil = performance.now() + 60000; }};
+window.__sim = {pickColor, setRefImage, refEditOn, MODELS, useBuiltin, MESH, STUDY, enterStudy, studyPin, openColorSheet, S, RS, V, MX, REC, newCanvas, startRec, stopRec, enterMix, exitMix, addDollop, mixSampleColor, setTarget, saveColor, gestureStep, renderLayList, moveLayer, pick(h){ pickColor(h, true); }, setGround, applySurface, SURF, setTool, enterRender, exitRender, importCanvas(c){ setRefImage(c, c.width, c.height); }, sketch: sketchFromRef, undo, get rc(){ return rc; }, get TW(){ return TW; }, runW(n){ for (let i = 0; i < n; i++) wStepPass(); dirty = true; }, peek(u, v){ const x = Math.max(0, Math.min(TW - 1, Math.floor(u * TW))), y = Math.max(0, Math.min(TH - 1, Math.floor((1 - v) * TH))); return [Array.from(readPx(FB[cur], 0, x, y)), Array.from(readPx(FB[cur], 1, x, y))]; }, setGravity(x, y){ S.grav = {x, y}; wcUntil = performance.now() + 60000; }};
 })();
 </script>
 </body>
