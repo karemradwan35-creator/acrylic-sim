@@ -186,6 +186,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 #gpad{position:fixed;top:calc(env(safe-area-inset-top,0px) + 10px);inset-inline-start:12px;width:58px;height:58px;border-radius:50%;background:rgba(120,170,255,.14);border:1.5px solid rgba(160,200,255,.7);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);touch-action:none}
 #gdot{position:absolute;left:50%;top:50%;width:14px;height:18px;margin:-9px 0 0 -7px;border-radius:50% 50% 50% 50% / 62% 62% 38% 38%;background:#7fb4ff;box-shadow:0 0 10px 3px rgba(110,170,255,.7)}
 #sun{position:absolute;left:50%;top:50%;width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:50%;background:#fff7d9;box-shadow:0 0 12px 5px rgba(255,235,160,.85)}
+#updBar{position:fixed;z-index:60;top:calc(env(safe-area-inset-top,0px) + 92px);inset-inline:0;margin-inline:auto;width:max-content;max-width:calc(100% - 32px);background:#e2a44c;color:#1a1206;border:0;border-radius:999px;padding:10px 18px;font:600 14px/1.2 inherit;box-shadow:0 6px 22px rgba(0,0,0,.35);cursor:pointer}
 #toast{position:fixed;inset-inline:0;bottom:calc(var(--bar-h,170px) + 16px);margin-inline:auto;width:max-content;max-width:calc(100% - 40px);background:var(--panel);color:var(--ink);padding:9px 14px;border-radius:12px;font-size:14px;font-weight:500;box-shadow:0 6px 22px rgba(0,0,0,.25);opacity:0;transition:opacity .25s;pointer-events:none}
 #toast.show{opacity:1}
 #ring{position:fixed;left:0;top:0;pointer-events:none;border-radius:50%;border:1.5px solid rgba(255,255,255,.95);box-shadow:0 0 0 1px rgba(0,0,0,.55);transform:translate(-50%,-50%);display:none}
@@ -1194,11 +1195,48 @@ uniform float uReset;
 uniform vec3 uColor;
 uniform float uLoad;
 uniform float uPick;
+uniform float uVary;
+uniform float uKeep;
+uniform float uSeedL;
+uniform float uUseStrip;
+uniform float uStripShift;
+uniform vec3 uStrip[16];
 out vec4 o;
 ${KM}
+float hh(float n){ return fract(sin(n * 127.1 + uSeedL * 311.7) * 43758.5453); }
+float vn1(float x){ float i = floor(x), f = fract(x); return mix(hh(i), hh(i + 1.0), f * f * (3.0 - 2.0 * f)) * 2.0 - 1.0; }
+vec3 hueRot(vec3 c, float a){
+  const vec3 k = vec3(0.57735);
+  float cs = cos(a), sn = sin(a);
+  return c * cs + cross(k, c) * sn + k * dot(k, c) * (1.0 - cs);
+}
+vec3 stripAt(float x){
+  float sx = clamp(x, 0.0, 15.0);
+  int j0 = int(floor(sx));
+  vec3 a = uStrip[0], b = uStrip[0];
+  for (int k = 0; k < 16; k++) { if (k == j0) a = uStrip[k]; if (k == min(j0 + 1, 15)) b = uStrip[k]; }
+  return mix(a, b, fract(sx));
+}
 void main(){
   int i = int(gl_FragCoord.x);
-  if (uReset > 0.5) { o = vec4(uColor, 1.0); return; }
+  if (uReset > 0.5) {
+    // a real load is never even: paint picked up from a loosely mixed pile sits in streaks across the hairs,
+    // one side of the brush often carries more of one colour, and the hairs keep some of the last colour
+    float fi = float(i), lat = (fi + 0.5) / 16.0 * 2.0 - 1.0;
+    vec3 c = uUseStrip > 0.5 ? stripAt(fi + uStripShift) : uColor;
+    float v = uVary * (uUseStrip > 0.5 ? 0.6 : 1.0);
+    float band = vn1(fi * 0.21 + 3.0) * 0.75 + vn1(fi * 0.8 + 17.0) * 0.25;
+    float n1 = clamp(band + (hh(91.0) * 2.0 - 1.0) * lat * 0.6, -1.0, 1.0);
+    float n2 = vn1(fi * 0.4 + 41.0);
+    // lighter streaks carry more white, darker ones are purer, more concentrated pigment
+    c = n1 > 0.0 ? mixKM(c, vec3(0.9, 0.89, 0.86), n1 * 0.55 * v) : pow(max(c, vec3(0.002)), vec3(1.0 - n1 * 0.95 * v));
+    c = clamp(hueRot(c, n2 * 0.4 * v), 0.003, 0.997);
+    vec4 old = texelFetch(uCarry, ivec2(i, 0), 0);
+    float kk = uKeep * smoothstep(-0.4, 0.7, vn1(fi * 0.3 + 73.0));
+    if (old.a > 0.5 && kk > 0.0) c = mixKM(c, old.rgb, kk);
+    o = vec4(c, 1.0);
+    return;
+  }
   vec4 prev = texelFetch(uCarry, ivec2(i, 0), 0);
   if (prev.a < 0.5) prev = vec4(uColor, 1.0);
   float lat = (float(i) + 0.5) / 16.0 * 2.0 - 1.0;
@@ -1225,7 +1263,7 @@ void main(){
   }
   vec4 pl = texelFetch(uCarry, ivec2(max(i - 1, 0), 0), 0);
   vec4 pr = texelFetch(uCarry, ivec2(min(i + 1, 15), 0), 0);
-  if (min(pl.a, pr.a) > 0.5) col = mix(col, (pl.rgb + pr.rgb) * 0.5, 0.06);
+  if (min(pl.a, pr.a) > 0.5) col = mix(col, (pl.rgb + pr.rgb) * 0.5, 0.012);
   o = vec4(col, 1.0);
 }`;
 
@@ -2126,7 +2164,7 @@ function program(vs, fs){
   if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
   const u = {};
   const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
-  for (let i = 0; i < n; i++) { const a = gl.getActiveUniform(p, i); u[a.name] = gl.getUniformLocation(p, a.name); }
+  for (let i = 0; i < n; i++) { const a = gl.getActiveUniform(p, i); u[a.name.replace(/\[0\]$/, '')] = gl.getUniformLocation(p, a.name); }
   gl.useProgram(p);
   if (u.uT0) gl.uniform1i(u.uT0, 0);
   if (u.uT1) gl.uniform1i(u.uT1, 1);
@@ -2230,23 +2268,23 @@ const SURF = {
   cotton:{name:'Smooth canvas', sub:'Cotton',   kind:'canvas', gf:1,   gc:1,    wf:1.7, amp:0.7,  abs:0.5},
   panel: {name:'Gesso panel',  sub:'Smooth',       kind:'paper',  gf:3.0, gc:0.35, wf:1,   amp:0.25, abs:0.35, bf:1.2}
 };
-const T = o => Object.assign({mode:0, shape:0, ext:0.3, bristle:0, flow:1, smear:0, level:0, blur:0, noise:0, nMul:1, cMin:1, sizeMul:1, drain:1, wc:0, w:null, pencil:0, sp:0.2, edge:0.8, eyedrop:0, carry:0, stir:0, pick:0, plow:0, gap:0.12}, o);
+const T = o => Object.assign({mode:0, shape:0, ext:0.3, bristle:0, flow:1, smear:0, level:0, blur:0, noise:0, nMul:1, cMin:1, sizeMul:1, drain:1, wc:0, w:null, pencil:0, sp:0.2, edge:0.8, eyedrop:0, carry:0, stir:0, pick:0, plow:0, gap:0.12, vary:0}, o);
 const TOOLS = {
   eyedrop:T({eyedrop:1, drain:0}),
   pencil:T({pencil:1, sizeMul:0.12, drain:0, sp:0.12}),
-  soft:  T({bristle:0.3, flow:0.85, smear:0.38, level:0.7, nMul:3.4, cMin:0.9, edge:0.3, sizeMul:1.1, drain:0.8, pick:0.27, plow:0.25, gap:0.16}),
-  brush: T({bristle:1,    flow:1,   smear:0.34, level:0.6,  cMin:0.58, sizeMul:1, pick:0.33, plow:0.6, gap:0.12}),
+  soft:  T({bristle:0.3, flow:0.85, smear:0.38, level:0.7, nMul:3.4, cMin:0.9, edge:0.3, sizeMul:1.1, drain:0.8, pick:0.27, plow:0.25, gap:0.16, vary:0.35}),
+  brush: T({bristle:1,    flow:1,   smear:0.34, level:0.6,  cMin:0.58, sizeMul:1, pick:0.33, plow:0.6, gap:0.12, vary:0.45}),
   classic:T({bristle:1,   flow:1,   smear:0.34, level:0.6,  cMin:0.58, sizeMul:1, classic:1}),
-  flat:  T({shape:1, ext:0.6, bristle:1, flow:1, smear:0.3, level:0.55, nMul:0.8, cMin:0.62, sizeMul:1.1, pick:0.33, plow:0.7, gap:0.1}),
+  flat:  T({shape:1, ext:0.6, bristle:1, flow:1, smear:0.3, level:0.55, nMul:0.8, cMin:0.62, sizeMul:1.1, pick:0.33, plow:0.7, gap:0.1, vary:0.55}),
   tube:  T({tube:1, bristle:0, flow:2.6, smear:0, level:0.45, cMin:1, edge:0.98, sizeMul:1.3, sp:0.16, drain:0, nMul:1, satK:0.15, gm:0.7}),
   streak:T({shape:1, ext:0.95, bristle:1, carry:1, flow:0.2, smear:0.85, level:0.3, blur:0.12, nMul:1, cMin:0.5, sizeMul:1.5, drain:0, sp:0.1, plow:0.3, gap:0.08}),
-  sharp: T({bristle:0,    flow:1,   smear:0.12, level:0.85, cMin:1,    edge:0.97, sizeMul:0.9,  sp:0.1,  drain:0.9, pick:0.21, plow:0.4, gap:0.14}),
-  liner: T({bristle:0.15, flow:1,   smear:0.1,  level:0.7,  cMin:0.95, edge:0.95, sizeMul:0.32, sp:0.08, drain:0.6, pick:0.18, plow:0.15, gap:0.15}),
-  stipple:T({bristle:0.8, flow:0.9, smear:0,    level:0.1,  noise:1, nMul:2.6, cMin:0.15, edge:0.9, sizeMul:1.25, sp:0.55, drain:0.9, pick:0.15}),
-  bright:T({shape:1, ext:0.95, bristle:1, flow:1, smear:0.28, level:0.5, nMul:0.8, cMin:0.62, sizeMul:1.25, pick:0.33, plow:0.75, gap:0.09}),
+  sharp: T({bristle:0,    flow:1,   smear:0.12, level:0.85, cMin:1,    edge:0.97, sizeMul:0.9,  sp:0.1,  drain:0.9, pick:0.21, plow:0.4, gap:0.14, vary:0.25}),
+  liner: T({bristle:0.15, flow:1,   smear:0.1,  level:0.7,  cMin:0.95, edge:0.95, sizeMul:0.32, sp:0.08, drain:0.6, pick:0.18, plow:0.15, gap:0.15, vary:0.12}),
+  stipple:T({bristle:0.8, flow:0.9, smear:0,    level:0.1,  noise:1, nMul:2.6, cMin:0.15, edge:0.9, sizeMul:1.25, sp:0.55, drain:0.9, pick:0.15, vary:0.35}),
+  bright:T({shape:1, ext:0.95, bristle:1, flow:1, smear:0.28, level:0.5, nMul:0.8, cMin:0.62, sizeMul:1.25, pick:0.33, plow:0.75, gap:0.09, vary:0.55}),
   chalk: T({bristle:0,    flow:0.8, smear:0.05, level:0.05, noise:1, nMul:4, cMin:0.1, edge:0.85, sizeMul:1,    sp:0.12, drain:0.8, pick:0.09}),
-  fan:   T({bristle:1,    flow:0.5, smear:0.5,  level:0.28, blur:0.15, noise:0.35, nMul:2.2, cMin:0.25, sizeMul:1.35, drain:1.3, pick:0.3, plow:0.2, gap:0.12}),
-  dry:   T({bristle:0.5,  flow:0.9, smear:0.08, level:0.2,  noise:1, nMul:1.2, cMin:0.5, sizeMul:1.1, drain:0.7, pick:0.18, plow:0.15}),
+  fan:   T({bristle:1,    flow:0.5, smear:0.5,  level:0.28, blur:0.15, noise:0.35, nMul:2.2, cMin:0.25, sizeMul:1.35, drain:1.3, pick:0.3, plow:0.2, gap:0.12, vary:0.5}),
+  dry:   T({bristle:0.5,  flow:0.9, smear:0.08, level:0.2,  noise:1, nMul:1.2, cMin:0.5, sizeMul:1.1, drain:0.7, pick:0.18, plow:0.15, vary:0.45}),
   knife: T({shape:1, ext:0.6, flow:0.6, smear:0.6, level:0.8, sizeMul:1.25, drain:0.45, carry:1, plow:1, gap:0.03}),
   swirl: T({stir:0.14, sizeMul:1.2, drain:0, sp:0.12}),
   blend: T({bristle:0.55, flow:0.3, smear:0.9, level:0.3,  blur:0.7, cMin:0.58, sizeMul:1.1, drain:0, carry:1, plow:0.2, gap:0.1}),
@@ -2261,7 +2299,7 @@ const TOOLDEF = JSON.parse(JSON.stringify(TOOLS));
 let OV = {};
 try { OV = JSON.parse(localStorage.getItem('acr_brush') || '{}') || {}; } catch (_) { OV = {}; }
 Object.keys(OV).forEach(k => { if (TOOLS[k]) Object.assign(TOOLS[k], OV[k]); });
-if (!OV.classic && OV.brush) { const o = Object.assign({}, OV.brush); delete o.pick; delete o.plow; delete o.gap; Object.assign(TOOLS.classic, o); }
+if (!OV.classic && OV.brush) { const o = Object.assign({}, OV.brush); delete o.pick; delete o.plow; delete o.gap; delete o.vary; Object.assign(TOOLS.classic, o); }
 function persistOV(){ try { localStorage.setItem('acr_brush', JSON.stringify(OV)); } catch (_) {} }
 let dirty = true, wetUntil = 0, wcUntil = 0, lastStep = 0, lastW = 0;
 
@@ -2348,7 +2386,7 @@ function stamp(x, y, dx, dy, step, load, R, tool, flow, seed, mdx, mdy){
   gl.uniform1f(u.uMixStyle, S.mixStyle);
   gl.uniform1f(u.uStir, tool.stir || 0);
   gl.uniform2f(u.uMove, mdx == null ? dx : mdx, mdy == null ? dy : mdy);
-  gl.uniform1f(u.uUseRes, STK.res && tool.pick > 0 && !tool.carry ? 1 : 0);
+  gl.uniform1f(u.uUseRes, STK.res && (tool.pick > 0 || tool.vary > 0) && !tool.carry ? 1 : 0);
   gl.uniform1f(u.uPlow, tool.plow || 0);
   gl.uniform1f(u.uGap, ((tool.gap != null ? tool.gap : 0.12) + (tool.carry ? 0 : 0.22 * load)) * STK.gapMul);
   gl.uniform1f(u.uPress, STK.press);
@@ -2690,6 +2728,7 @@ const CAR = {t:[makeTex(16, 1), makeTex(16, 1)], c:0};
 CAR.f = CAR.t.map(t => makeFbo1(t));
 CAR.f.forEach(f => { gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 0]); });
 function carryPass(x, y, R, reset, dx, dy){
+  RESMEM.tool = null;
   const nx = 1 - CAR.c, u = P.carry.u;
   gl.bindFramebuffer(gl.FRAMEBUFFER, CAR.f[nx]);
   gl.viewport(0, 0, 16, 1);
@@ -2702,7 +2741,10 @@ function carryPass(x, y, R, reset, dx, dy){
   CAR.c = nx;
 }
 
-function resPass(x, y, R, reset, dx, dy, mx, my, ld, pick){
+// what is in the brush between strokes: which brush last held paint, and a streaky load wiped up from the palette
+const RESMEM = {tool:null};
+const STRIP = {on:false, cols:new Float32Array(48)};
+function resPass(x, y, R, reset, dx, dy, mx, my, ld, pick, vary, keep){
   const nx = 1 - CAR.c, u = P.res.u;
   gl.bindFramebuffer(gl.FRAMEBUFFER, CAR.f[nx]);
   gl.viewport(0, 0, 16, 1);
@@ -2713,8 +2755,37 @@ function resPass(x, y, R, reset, dx, dy, mx, my, ld, pick){
   gl.uniform2f(u.uDir, dx, dy); gl.uniform2f(u.uMove, mx, my);
   gl.uniform1f(u.uReset, reset ? 1 : 0); gl.uniform3f(u.uColor, S.color[0], S.color[1], S.color[2]);
   gl.uniform1f(u.uLoad, ld); gl.uniform1f(u.uPick, pick);
+  if (reset) {
+    gl.uniform1f(u.uVary, vary || 0); gl.uniform1f(u.uKeep, keep || 0); gl.uniform1f(u.uSeedL, Math.random() * 97);
+    gl.uniform1f(u.uUseStrip, STRIP.on ? 1 : 0); gl.uniform1f(u.uStripShift, (Math.random() - 0.5) * 3);
+    if (STRIP.on) gl.uniform3fv(u.uStrip, STRIP.cols);
+  }
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   CAR.c = nx;
+}
+// wipe the brush across the palette at p: 16 samples across the brush width become the streaks it carries
+function loadStrip(p){
+  STRIP.on = false;
+  if (!p || !MX.FB) return;
+  const hw = Math.round(Math.max(10, Math.min(140, mixR() * 1.1))), w = hw * 2;
+  const x0 = Math.max(0, Math.min(MX.w - w, Math.round(p.x) - hw)), y0 = Math.max(0, Math.min(MX.h - 3, Math.round(p.y) - 1));
+  const b = readPx(MX.FB[MX.cur], 0, x0, y0, w, 3);
+  const col = [], has = [];
+  for (let k = 0; k < 16; k++) {
+    let r = 0, g = 0, bl = 0, n = 0;
+    const a = Math.floor(k * w / 16), e = Math.floor((k + 1) * w / 16);
+    for (let row = 0; row < 3; row++) for (let x = a; x < e; x++) {
+      const o = 4 * (row * w + x), h = b[o + 3];
+      if (h > 0.03) { const q = Math.min(h, 0.5); r += b[o] * q; g += b[o + 1] * q; bl += b[o + 2] * q; n += q; }
+    }
+    has.push(n > 0.02); col.push(n > 0.02 ? [r / n, g / n, bl / n] : null);
+  }
+  if (has.filter(Boolean).length < 4) return;
+  for (let k = 0; k < 16; k++) if (!has[k]) {
+    let d = 1; while (d < 16) { if (has[k - d]) { col[k] = col[k - d]; break; } if (has[k + d]) { col[k] = col[k + d]; break; } d++; }
+  }
+  for (let k = 0; k < 16; k++) for (let c = 0; c < 3; c++) STRIP.cols[k * 3 + c] = Math.max(0.003, Math.min(0.997, col[k][c]));
+  STRIP.on = true;
 }
 
 /* ---------- colour mixing table (wooden palette, knife, dollops) ---------- */
@@ -3068,7 +3139,7 @@ function doStamp(x, y, step){
   const sN = (tool.wc !== 1 && tool.mode !== 3 && !tool.stir && !tool.classic) ? smooth01(0.9, 6.0, spd / szScale()) : 0;
   if (tool.wc !== 1) {
     const ld = load * (1 - 0.35 * sN);
-    if (tool.pick > 0 && !tool.carry) resPass(x, y, R, false, bdir.x, bdir.y, dir.x, dir.y, ld, tool.pick);
+    if ((tool.pick > 0 || tool.vary > 0) && !tool.carry) resPass(x, y, R, false, bdir.x, bdir.y, dir.x, dir.y, ld, tool.pick);
     const pc = pen && !tool.classic;
     STK.res = true; STK.press = pc ? pr : 1; STK.gapMul = pc ? 1.6 - 1.1 * pr : 1;
     stamp(x, y, bdir.x, bdir.y, step, ld, R, tool, fl * (1.08 - 0.45 * sN), seed, dir.x, dir.y);
@@ -3165,7 +3236,12 @@ cv.addEventListener('pointerdown', e => {
   if (activeTool().eyedrop) { picking = true; pid = e.pointerId; try { cv.setPointerCapture(pid); } catch (_) {} pickAt(p, e); return; }
   pushUndo();
   if (activeTool().carry) carryPass(p.x, p.y, curR(), true, dir.x, dir.y);
-  else if (activeTool().pick > 0) resPass(p.x, p.y, curR(), true, dir.x, dir.y, dir.x, dir.y, 1, 0);
+  else if (activeTool().pick > 0 || activeTool().vary > 0) {
+    const tl = activeTool(), vy = tl.vary || 0;
+    // the same brush still holds some of what it painted last; a different brush starts clean
+    resPass(p.x, p.y, curR(), true, dir.x, dir.y, dir.x, dir.y, 1, 0, vy, RESMEM.tool === S.tool ? Math.min(0.55, 0.9 * vy) : 0);
+    RESMEM.tool = S.tool;
+  }
   drawing = true; pid = e.pointerId; strokeT0 = performance.now(); cv.setPointerCapture(pid);
   load = 1; seed = Math.random() * 100; hasDir = false; last = {x:p.x, y:p.y}; smPt = {x:p.x, y:p.y}; smRaw = p;
   doStamp(p.x, p.y, 0);
@@ -3298,6 +3374,7 @@ function persistSlots(){ try { localStorage.setItem('acr_slots', JSON.stringify(
 function addToSlots(hex){ hex = hex.toLowerCase(); SLOTS = [hex].concat(SLOTS.filter(h => h !== hex)).slice(0, 6); persistSlots(); renderQuick(); }
 function pickColor(hex, remember = true){
   hex = hex.toLowerCase();
+  STRIP.on = false;
   if (assignIdx >= 0) { SLOTS[assignIdx] = hex; persistSlots(); assignIdx = -1; toast('Slot changed', 1200); }
   S.color = hex2lin(hex); S.hex = hex; tuneBase = S.color.slice();
   S.mat = MATBYHEX[hex] || {metal:0, gm:0, flake:0};
@@ -3332,6 +3409,7 @@ $('#tVal').addEventListener('input', updateTune);
 $('#tTemp').addEventListener('input', updateTune);
 $('#tUse').addEventListener('click', () => {
   const c = tuned(), hex = linToHex(c);
+  STRIP.on = false;
   S.color = c; S.hex = hex; tuneBase = c.slice();
   $('#tVal').value = 0; $('#tTemp').value = 0; updateTune();
   RECENT = [hex].concat(RECENT.filter(h => h !== hex)).slice(0, 12); renderQuick(); markPressed();
@@ -3726,7 +3804,32 @@ $('#recShare').addEventListener('click', async () => {
   document.querySelectorAll('#caChips button').forEach(b => b.addEventListener('click', () => set(b.dataset.ca)));
   set(v);
 })();
-if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) { try { navigator.serviceWorker.register('sw.js').catch(() => {}); } catch (_) {} }
+if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+  try {
+    const sw = navigator.serviceWorker, hadCtl = !!sw.controller;
+    sw.register('sw.js').then(reg => {
+      // an installed app is usually resumed rather than reloaded, so look for a new version each time it comes back
+      const check = () => { if (!document.hidden) reg.update().catch(() => {}); };
+      document.addEventListener('visibilitychange', check);
+      setInterval(check, 20 * 60 * 1000);
+    }).catch(() => {});
+    const offerUpdate = () => {
+      if (document.getElementById('updBar')) return;
+      const b = document.createElement('button');
+      b.id = 'updBar'; b.type = 'button'; b.textContent = 'New version ready · Tap to update';
+      b.addEventListener('click', async () => { b.disabled = true; b.textContent = 'Updating…'; try { await autoSave(); } catch (_) {} location.reload(); });
+      document.body.appendChild(b);
+    };
+    sw.addEventListener('message', e => { if (e.data && e.data.swVersion && e.data.swVersion !== APP_VERSION) offerUpdate(); });
+    // a new version took over while this page was open: ask it which version it serves
+    sw.addEventListener('controllerchange', () => {
+      if (!hadCtl) return;
+      if (sw.controller) sw.controller.postMessage('version?');
+      setTimeout(() => { if (!window.__swAnswered) offerUpdate(); }, 2500);
+    });
+    sw.addEventListener('message', e => { if (e.data && e.data.swVersion) window.__swAnswered = true; });
+  } catch (_) {}
+}
 /* ---------- project save: autosave on this device + save/open a project file ---------- */
 const _f32 = new Float32Array(1), _u32 = new Uint32Array(_f32.buffer);
 function f2h(v){
@@ -3779,7 +3882,7 @@ async function unpackProject(blob){
   gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, PW, PH, gl.RGBA, gl.UNSIGNED_BYTE, raw[5]);
   undoStack.length = 0; applySurface(); syncArChips(); syncQualChips(); layout(); dirty = true;
 }
-const APP_VERSION = '1.8.0';
+const APP_VERSION = '1.9.0';
 { const v = document.getElementById('verNote'); if (v) v.textContent = 'Seshat v' + APP_VERSION; }
 const IDBX = {
   db: null,
@@ -4204,6 +4307,7 @@ const BR_PARAMS = [
   ['smear', 'Paint drag', 0, 1, 0.01],
   ['noise', 'Brush breakup', 0, 1, 0.01],
   ['blur', 'Blend softness', 0, 1, 0.01],
+  ['vary', 'Colour variation (streaky load)', 0, 1, 0.01],
   ['pick', 'Paint pickup (brush gets dirty)', 0, 1, 0.01],
   ['plow', 'Paint push (side ridges)', 0, 1.5, 0.01],
   ['load', 'Stroke length', 0.4, 3, 0.05]
@@ -4263,7 +4367,10 @@ function renderBrushPreview(){
     const R = Math.max(9, Math.min(30, S.size * tool.sizeMul * 0.7)), fl = S.flow * tool.flow;
     const run = (tl, pts, flow, loadOn) => {
       let load = 1, prev = pts[0], acc = 0, dir = null;
+      const useRes = (tl.pick > 0 || tl.vary > 0) && !tl.carry;
       if (tl.carry) carryPass(prev[0], prev[1], R, true, 1, 0);
+      if (useRes) { resPass(prev[0], prev[1], R, true, 1, 0, 1, 0, 1, 0, tl.vary || 0, 0); RESMEM.tool = null; }
+      STK.res = useRes;
       stamp(prev[0], prev[1], 1, 0, 0, load, R, tl, flow, 7.3);
       const sp = Math.max(1.5, R * (tl.sp || 0.2));
       for (let i = 1; i < pts.length; i++) {
@@ -4273,12 +4380,14 @@ function renderBrushPreview(){
           const ux = dx / d, uy = dy / d;
           if (dir) { const nx = dir.x * 0.6 + ux * 0.4, ny = dir.y * 0.6 + uy * 0.4, l = Math.hypot(nx, ny) || 1; dir = {x:nx / l, y:ny / l}; } else dir = {x:ux, y:uy};
           if (tl.carry) carryPass(x, y, R, false, dir.x, dir.y);
+          if (useRes) resPass(x, y, R, false, dir.x, dir.y, dir.x, dir.y, load, tl.pick || 0);
           stamp(x, y, dir.x, dir.y, acc, load, R, tl, flow, 7.3);
           if (loadOn && tl.drain > 0) load = Math.max(0.04, load - acc * tl.drain / ((700 + R * 22) * (PV.w / 1024)));
           acc = 0;
         }
         prev = pts[i];
       }
+      STK.res = false;
     };
     const curve = () => { const a = []; for (let i = 0; i <= 240; i++) { const t = i / 240; a.push([PV.w * (0.09 + 0.82 * t), PV.h * (0.5 + 0.2 * Math.sin(2 * Math.PI * t * 1.1 + 0.5))]); } return a; };
     if (tool.flow < 0.05 || tool.carry) {          // smudge-type tools need paint underneath
@@ -4391,7 +4500,7 @@ function exitMix(){
   applySurface(); layout(); dirty = true;
 }
 $('#mixClose').addEventListener('click', exitMix);
-$('#mixUse').addEventListener('click', () => { if (MX.hex) pickColor(MX.hex, true); exitMix(); toast('Ready to paint', 1200); });
+$('#mixUse').addEventListener('click', () => { if (MX.hex) { pickColor(MX.hex, true); loadStrip(MX.pickP); } exitMix(); toast('Ready to paint', 1200); });
 $('#mixSave').addEventListener('click', () => { const hex = MX.hex || S.hex; saveColor(hex); addToSlots(hex); toast('Colour saved and added to the strip', 1600); });
 $('#mixClear').addEventListener('click', () => { clearMix(); MX.hex = null; $('#mixCur').style.setProperty('--c', 'transparent'); updateMatch(); });
 $('#mixImp').addEventListener('click', () => $('#file').click());
@@ -4453,6 +4562,7 @@ function renderSwatches(){
 }
 $('#mixMatchBtn').addEventListener('click', () => { const m = $('#mixMatch'); m.hidden = !m.hidden; $('#mixMatchBtn').classList.toggle('on', !m.hidden); if (!m.hidden) setTimeout(drawMixRef, 30); layoutMix(); });
 function mixPickMove(p, e){
+  MX.pickP = {x:p.x, y:p.y};
   const c = mixSampleColor(p);
   if (c) { MX.hex = linToHex(c); updateMatch(); }
   ring.style.display = 'block'; ring.style.width = ring.style.height = '50px';
@@ -4602,7 +4712,7 @@ const tblEnd = e => {
   TBL.drawing = false; MX.drawing = false; try { cv.releasePointerCapture(e.pointerId); } catch (_) {}
   gl.useProgram(P.stamp.p); gl.uniform1f(P.stamp.u.uTexInf, S.texInf);
   ring.style.display = 'none'; ring.style.background = '';
-  if (MX.tool === 'pick' && MX.hex) { pickColor(MX.hex, true); if (tblPrevTool) { setTool(tblPrevTool); tblPrevTool = null; } }
+  if (MX.tool === 'pick' && MX.hex) { pickColor(MX.hex, true); loadStrip(MX.pickP); if (tblPrevTool) { setTool(tblPrevTool); tblPrevTool = null; } }
 };
 cv.addEventListener('pointerup', tblEnd, true); cv.addEventListener('pointercancel', tblEnd, true);
 
@@ -5167,7 +5277,7 @@ layout();
 requestAnimationFrame(frame);
 toast('Draw with your finger or a stylus. For watercolour pick “Wash” and a paper surface in Settings.', 5200);
 
-window.__sim = {pickColor, setRefImage, refEditOn, MODELS, useBuiltin, MESH, STUDY, enterStudy, studyPin, openColorSheet, S, RS, V, MX, REC, newCanvas, startRec, stopRec, enterMix, exitMix, addDollop, mixSampleColor, setTarget, saveColor, gestureStep, renderLayList, moveLayer, pick(h){ pickColor(h, true); }, setGround, applySurface, SURF, setTool, enterRender, exitRender, importCanvas(c){ setRefImage(c, c.width, c.height); }, sketch: sketchFromRef, undo, get rc(){ return rc; }, get TW(){ return TW; }, runW(n){ for (let i = 0; i < n; i++) wStepPass(); dirty = true; }, peek(u, v){ const x = Math.max(0, Math.min(TW - 1, Math.floor(u * TW))), y = Math.max(0, Math.min(TH - 1, Math.floor((1 - v) * TH))); return [Array.from(readPx(FB[cur], 0, x, y)), Array.from(readPx(FB[cur], 1, x, y))]; }, setGravity(x, y){ S.grav = {x, y}; wcUntil = performance.now() + 60000; }};
+window.__sim = {pickColor, setRefImage, refEditOn, MODELS, useBuiltin, MESH, STUDY, enterStudy, studyPin, openColorSheet, S, RS, V, MX, REC, newCanvas, startRec, stopRec, enterMix, exitMix, addDollop, mixSampleColor, setTarget, saveColor, gestureStep, renderLayList, moveLayer, pick(h){ pickColor(h, true); }, setGround, applySurface, SURF, setTool, enterRender, exitRender, importCanvas(c){ setRefImage(c, c.width, c.height); }, sketch: sketchFromRef, undo, get rc(){ return rc; }, get TW(){ return TW; }, runW(n){ for (let i = 0; i < n; i++) wStepPass(); dirty = true; }, peek(u, v){ const x = Math.max(0, Math.min(TW - 1, Math.floor(u * TW))), y = Math.max(0, Math.min(TH - 1, Math.floor((1 - v) * TH))); return [Array.from(readPx(FB[cur], 0, x, y)), Array.from(readPx(FB[cur], 1, x, y))]; }, get STRIP(){ return STRIP; }, setGravity(x, y){ S.grav = {x, y}; wcUntil = performance.now() + 60000; }};
 })();
 </script>
 </body>
