@@ -2311,6 +2311,9 @@ const TOOLS = {
   classic:T({bristle:1,   flow:1,   smear:0.34, level:0.6,  cMin:0.58, sizeMul:1, classic:1}),
   flat:  T({shape:1, ext:0.6, bristle:1, flow:1, smear:0.3, level:0.55, nMul:0.8, cMin:0.62, sizeMul:1.1, pick:0.33, plow:0.7, gap:0.1, vary:0.55}),
   tube:  T({tube:1, bristle:0, flow:2.6, smear:0, level:0.45, cMin:1, edge:0.98, sizeMul:1.3, sp:0.16, drain:0, nMul:1, satK:0.15, gm:0.7}),
+  // Smudge: lays no new paint; it picks up the wet colour under it and pulls it along with a very soft edge,
+  // levelling the ridges, so blocky patches melt into soft gradients (works while the paint is still wet)
+  smudge:T({bristle:0.12, flow:0.16, smear:1, level:0.8, blur:0.8, edge:0.15, cMin:0.72, nMul:1.6, sizeMul:1.45, drain:0, carry:1, plow:0, gap:0.02, sp:0.12}),
   streak:T({shape:1, ext:0.95, bristle:1, carry:1, flow:0.2, smear:0.85, level:0.3, blur:0.12, nMul:1, cMin:0.5, sizeMul:1.5, drain:0, sp:0.1, plow:0.3, gap:0.08}),
   sharp: T({bristle:0,    flow:1,   smear:0.12, level:0.85, cMin:1,    edge:0.97, sizeMul:0.9,  sp:0.1,  drain:0.9, pick:0.21, plow:0.4, gap:0.14, vary:0.25}),
   knife: T({shape:1, ext:0.6, flow:0.6, smear:0.6, level:0.8, sizeMul:1.25, drain:0.45, carry:1, plow:1, gap:0.03}),
@@ -3583,6 +3586,7 @@ buildSurface(); applySurface();
 const IC = {
   brush:'<path d="m9.06 11.9 8.07-8.06a2.85 2.85 0 1 1 4.03 4.03l-8.06 8.08"/><path d="M7.07 14.94c-1.66 0-3 1.35-3 3.02 0 1.33-2.5 1.52-2 2.02 1.08 1.1 2.49 2.02 4 2.02 2.2 0 4-1.8 4-4.04a3.01 3.01 0 0 0-3-3.02z"/>',
   streak:'<path d="M3 8c6-4 12-4 18 0M3 12.5c6-4 12-4 18 0M3 17c6-4 12-4 18 0"/>',
+  smudge:'<path d="m11 11.5 7.6-7.6a2.2 2.2 0 1 1 3.1 3.1L14.1 14.6"/><path d="M11 11.5a3 3 0 0 1 3.1 3.1c-.5 2-2.6 2.9-4.6 2.4"/><path d="M2.5 21c2.2-2.4 4.4-3.4 7.4-3.9" stroke-dasharray="2 2.2"/><path d="M2 16.5c1.6-1.6 3.4-2.5 5.5-2.9" stroke-dasharray="1.6 2.4" opacity=".6"/>',
   sharp:'<path d="M20 4 12 12"/><path d="M12 12 6 13 3 21l8-3z"/>',
   tube:'<path d="M7 3h10l-1 8H8z"/><path d="M9.5 11l.8 3h3.4l.8-3"/><path d="M12 14v2.2"/><path d="M7.5 21c0-2.6 9-2.6 9 0 0 1-9 1-9 0z"/><path d="M10 18.4c1-1.2 3-1.2 4 0"/>',
   soft:'<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="7.5" stroke-dasharray="1.5 3.2"/>',
@@ -3602,7 +3606,7 @@ const IC = {
 IC.classic = '<path d="M21 3 12.6 11.4"/><path d="m11.2 10 2.8 2.8"/><circle cx="8.2" cy="15.8" r="4.2"/>';
 const svgI = k => '<svg viewBox="0 0 24 24" aria-hidden="true">' + IC[k] + '</svg>';
 const CATS = [
-  {id:'acr', ar:'Brushes', tools:[['tube','Paste tube'], ['brush','Round'], ['classic','Classic round'], ['sharp','Sharp'], ['soft','Soft'], ['flat','Flat'], ['streak','Wet blend']]},
+  {id:'acr', ar:'Brushes', tools:[['tube','Paste tube'], ['brush','Round'], ['classic','Classic round'], ['sharp','Sharp'], ['soft','Soft'], ['flat','Flat'], ['streak','Wet blend'], ['smudge','Smudge']]},
   {id:'knife', ar:'Knives', tools:[['knife','Knife'], ['blend','Blender'], ['swirl','Swirl']]},
   {id:'wc', ar:'Watercolour', tools:[['water','Wash'], ['fine','Fine'], ['drywc','Dry wash'], ['wbrush','Water brush'], ['blot','Blotter']]},
   {id:'util', ar:'Tools', tools:[['pencil','Pencil'], ['eyedrop','Picker'], ['erase','Eraser']]}
@@ -3972,7 +3976,7 @@ async function unpackProject(blob){
   gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, PW, PH, gl.RGBA, gl.UNSIGNED_BYTE, raw[5]);
   undoStack.length = 0; applySurface(); syncArChips(); syncQualChips(); layout(); dirty = true;
 }
-const APP_VERSION = '1.10.4';
+const APP_VERSION = '1.10.5';
 { const v = document.getElementById('verNote'); if (v) v.textContent = 'Seshat v' + APP_VERSION; }
 const IDBX = {
   db: null,
@@ -4719,7 +4723,7 @@ cv.addEventListener('pointercancel', mixEnd, true);
 
 /* ================= mixing table: a palette lying on the table behind the canvas (moves and zooms with it) ================= */
 const TBL = {on:false, vis:false, u:1.38, v:0.6, w:0.62, ar:768 / 960, saved:null, drawing:false};
-const T2M = {streak:'mblend', tube:'mbrush', sharp:'mbrush', brush:'mbrush', soft:'mbrush', flat:'mbrush', water:'mbrush', fine:'mbrush', drywc:'mbrush', wbrush:'mbrush', blot:'mclean', pencil:'mbrush', knife:'mknife', blend:'mblend', swirl:'mstir', eyedrop:'pick', erase:'mclean'};
+const T2M = {streak:'mblend', smudge:'mblend', tube:'mbrush', sharp:'mbrush', brush:'mbrush', soft:'mbrush', flat:'mbrush', water:'mbrush', fine:'mbrush', drywc:'mbrush', wbrush:'mbrush', blot:'mclean', pencil:'mbrush', knife:'mknife', blend:'mblend', swirl:'mstir', eyedrop:'pick', erase:'mclean'};
 function tblScreen(){
   const z = V.z, lx = (TBL.u - 0.5) * rc.w * z, ly = (TBL.v - 0.5) * rc.h * z, c = Math.cos(V.rot), sn = Math.sin(V.rot);
   const w = TBL.w * rc.w * z;
@@ -4997,7 +5001,7 @@ $('#csStrip').addEventListener('click', () => { addToSlots(S.hex); toast('Added 
   const ic = (d) => '<svg viewBox="0 0 24 24">' + d + '</svg>';
   const sec = (icon, title, items) => '<details><summary>' + ic(icon) + title + '</summary><ul>' + items.map(i => '<li>' + i + '</li>').join('') + '</ul></details>';
   $('#infoSheet').innerHTML = '<div class="in"><h3>Features &amp; help</h3><p class="lead">A pocket studio for acrylic, watercolour and pencil with real-time lighting.</p>' +
-  sec(IC.brush, 'Acrylic brushes', ['<b>Paste tube</b>: tap to squeeze a dollop, keep holding to squeeze more, drag while pressing to pipe a ribbon of paint.', '<b>Round, Classic round, Sharp, Soft, Flat, Wet blend</b> – <b>Sharp</b> gives crisp clean edges, <b>Soft</b> lays smooth even colour, <b>Flat</b> paints a wide blade, <b>Wet blend</b> drags and blends the wet paint already on the canvas.', '<b>Brush studio</b> (sliders icon next to the size) edits the selected brush: load, flow, smear, bristles, edge, noise and more. Changes are remembered.', '<b>Impasto lighting</b>: thick paint casts real highlights and shadows. Change the light with the pad (top right).', '<b>Relief, texture, grooves, gloss</b> live in Settings → Look. Presets: Impasto, Oil, Matte.']) +
+  sec(IC.brush, 'Acrylic brushes', ['<b>Paste tube</b>: tap to squeeze a dollop, keep holding to squeeze more, drag while pressing to pipe a ribbon of paint.', '<b>Round, Classic round, Sharp, Soft, Flat, Wet blend</b> – <b>Sharp</b> gives crisp clean edges, <b>Soft</b> lays smooth even colour, <b>Flat</b> paints a wide blade, <b>Wet blend</b> drags and blends the wet paint already on the canvas, <b>Smudge</b> softens it: lay the colours, then stroke over the edges while the paint is wet and they melt into smooth gradients.', '<b>Brush studio</b> (sliders icon next to the size) edits the selected brush: load, flow, smear, bristles, edge, noise and more. Changes are remembered.', '<b>Impasto lighting</b>: thick paint casts real highlights and shadows. Change the light with the pad (top right).', '<b>Relief, texture, grooves, gloss</b> live in Settings → Look. Presets: Impasto, Oil, Matte.']) +
   sec('<path d="M5 5v14" opacity=".45"/><path d="M9.7 5v14"/><path d="M14.3 5v14" opacity=".6"/><path d="M19 5v14" opacity=".85"/>', 'Colour variation &amp; mixed loads', ['The <b>striped button</b> under your colour sets how streaky the brush load is. At 0 every stroke is one clean colour; higher values give lighter and deeper streaks and keep a little of the last colour.', 'Pick from the <b>palette on the table</b> where colours are only half mixed and the brush takes up the streaks under it. The ring shows what it will take, and the colour square turns striped.', 'Each brush keeps its own setting; the same slider is in <b>Brush Studio</b>.']) +
   sec(IC.knife, 'Knives &amp; blending', ['<b>Palette knife</b> picks paint up in strands and drags it, leaving ridges.', '<b>Blender</b> softens and mixes wet paint without adding new colour.', '<b>Swirl</b> twists the paint around the touch point for marbled, organic mixing.']) +
   sec(IC.water, 'Watercolour', ['<b>Wash, Fine, Dry, Water brush, Blotter</b> – pigment travels through water, settles into paper texture and darkens at the edges as it dries.', '<b>Gravity pad / phone tilt</b> makes wet paint run downhill.', 'Paper type changes absorbency and grain (Surface).', 'Drying speed is in Settings → Drying.']) +
@@ -5479,7 +5483,7 @@ layout();
 requestAnimationFrame(frame);
 toast('Draw with your finger or a stylus. For watercolour pick “Wash” and a paper surface in Settings.', 5200);
 
-window.__sim = {pickColor, setRefImage, refEditOn, MODELS, useBuiltin, MESH, STUDY, enterStudy, studyPin, openColorSheet, S, RS, V, MX, REC, newCanvas, startRec, stopRec, enterMix, exitMix, addDollop, mixSampleColor, setTarget, saveColor, gestureStep, renderLayList, moveLayer, pick(h){ pickColor(h, true); }, setGround, applySurface, SURF, setTool, enterRender, exitRender, importCanvas(c){ setRefImage(c, c.width, c.height); }, sketch: sketchFromRef, undo, get rc(){ return rc; }, get TW(){ return TW; }, runW(n){ for (let i = 0; i < n; i++) wStepPass(); dirty = true; }, peek(u, v){ const x = Math.max(0, Math.min(TW - 1, Math.floor(u * TW))), y = Math.max(0, Math.min(TH - 1, Math.floor((1 - v) * TH))); return [Array.from(readPx(FB[cur], 0, x, y)), Array.from(readPx(FB[cur], 1, x, y))]; }, get STRIP(){ return STRIP; }, setGravity(x, y){ S.grav = {x, y}; wcUntil = performance.now() + 60000; }};
+window.__sim = {TOOLS, pickColor, setRefImage, refEditOn, MODELS, useBuiltin, MESH, STUDY, enterStudy, studyPin, openColorSheet, S, RS, V, MX, REC, newCanvas, startRec, stopRec, enterMix, exitMix, addDollop, mixSampleColor, setTarget, saveColor, gestureStep, renderLayList, moveLayer, pick(h){ pickColor(h, true); }, setGround, applySurface, SURF, setTool, enterRender, exitRender, importCanvas(c){ setRefImage(c, c.width, c.height); }, sketch: sketchFromRef, undo, get rc(){ return rc; }, get TW(){ return TW; }, runW(n){ for (let i = 0; i < n; i++) wStepPass(); dirty = true; }, peek(u, v){ const x = Math.max(0, Math.min(TW - 1, Math.floor(u * TW))), y = Math.max(0, Math.min(TH - 1, Math.floor((1 - v) * TH))); return [Array.from(readPx(FB[cur], 0, x, y)), Array.from(readPx(FB[cur], 1, x, y))]; }, get STRIP(){ return STRIP; }, setGravity(x, y){ S.grav = {x, y}; wcUntil = performance.now() + 60000; }};
 })();
 </script>
 </body>
