@@ -2313,12 +2313,6 @@ const TOOLS = {
   tube:  T({tube:1, bristle:0, flow:2.6, smear:0, level:0.45, cMin:1, edge:0.98, sizeMul:1.3, sp:0.16, drain:0, nMul:1, satK:0.15, gm:0.7}),
   streak:T({shape:1, ext:0.95, bristle:1, carry:1, flow:0.2, smear:0.85, level:0.3, blur:0.12, nMul:1, cMin:0.5, sizeMul:1.5, drain:0, sp:0.1, plow:0.3, gap:0.08}),
   sharp: T({bristle:0,    flow:1,   smear:0.12, level:0.85, cMin:1,    edge:0.97, sizeMul:0.9,  sp:0.1,  drain:0.9, pick:0.21, plow:0.4, gap:0.14, vary:0.25}),
-  liner: T({bristle:0.15, flow:1,   smear:0.1,  level:0.7,  cMin:0.95, edge:0.95, sizeMul:0.32, sp:0.08, drain:0.6, pick:0.18, plow:0.15, gap:0.15, vary:0.12}),
-  stipple:T({bristle:0.8, flow:0.9, smear:0,    level:0.1,  noise:1, nMul:2.6, cMin:0.15, edge:0.9, sizeMul:1.25, sp:0.55, drain:0.9, pick:0.15, vary:0.35}),
-  bright:T({shape:1, ext:0.95, bristle:1, flow:1, smear:0.28, level:0.5, nMul:0.8, cMin:0.62, sizeMul:1.25, pick:0.33, plow:0.75, gap:0.09, vary:0.55}),
-  chalk: T({bristle:0,    flow:0.8, smear:0.05, level:0.05, noise:1, nMul:4, cMin:0.1, edge:0.85, sizeMul:1,    sp:0.12, drain:0.8, pick:0.09}),
-  fan:   T({bristle:1,    flow:0.5, smear:0.5,  level:0.28, blur:0.15, noise:0.35, nMul:2.2, cMin:0.25, sizeMul:1.35, drain:1.3, pick:0.3, plow:0.2, gap:0.12, vary:0.5}),
-  dry:   T({bristle:0.5,  flow:0.9, smear:0.08, level:0.2,  noise:1, nMul:1.2, cMin:0.5, sizeMul:1.1, drain:0.7, pick:0.18, plow:0.15, vary:0.45}),
   knife: T({shape:1, ext:0.6, flow:0.6, smear:0.6, level:0.8, sizeMul:1.25, drain:0.45, carry:1, plow:1, gap:0.03}),
   swirl: T({stir:0.14, sizeMul:1.2, drain:0, sp:0.12}),
   blend: T({bristle:0.55, flow:0.3, smear:0.9, level:0.3,  blur:0.7, cMin:0.58, sizeMul:1.1, drain:0, carry:1, plow:0.2, gap:0.1}),
@@ -2878,7 +2872,7 @@ const MTOOLS = {
   mbrush: T({flow:1.6, smear:0.1, level:0.5, edge:0.5, sizeMul:0.9}),
   mstir:  T({stir:0.14, sizeMul:1.15, drain:0, sp:0.12})
 };
-const BRUSHY = ['brush', 'classic', 'flat', 'fan', 'dry', 'soft'];
+const BRUSHY = ['brush', 'classic', 'flat', 'soft'];
 function mixBrushTool(){
   const base = TOOLS[BRUSHY.includes(S.tool) ? S.tool : 'brush'];
   return Object.assign({}, base, {flow:Math.max(1.1, base.flow * 2.0), level:base.level * 0.75, smear:Math.max(base.smear, 0.25), wc:0});
@@ -3590,15 +3584,9 @@ const IC = {
   brush:'<path d="m9.06 11.9 8.07-8.06a2.85 2.85 0 1 1 4.03 4.03l-8.06 8.08"/><path d="M7.07 14.94c-1.66 0-3 1.35-3 3.02 0 1.33-2.5 1.52-2 2.02 1.08 1.1 2.49 2.02 4 2.02 2.2 0 4-1.8 4-4.04a3.01 3.01 0 0 0-3-3.02z"/>',
   streak:'<path d="M3 8c6-4 12-4 18 0M3 12.5c6-4 12-4 18 0M3 17c6-4 12-4 18 0"/>',
   sharp:'<path d="M20 4 12 12"/><path d="M12 12 6 13 3 21l8-3z"/>',
-  liner:'<path d="M20 4 5.5 18.5"/><path d="M5.5 18.5 3 21"/><circle cx="4" cy="20" r="0.8"/>',
-  stipple:'<circle cx="7" cy="7" r="1.4"/><circle cx="14" cy="6" r="1.4"/><circle cx="10" cy="12" r="1.4"/><circle cx="17" cy="12" r="1.4"/><circle cx="7" cy="17" r="1.4"/><circle cx="14" cy="18" r="1.4"/>',
-  bright:'<rect x="2.5" y="3" width="19" height="6" rx="1"/><path d="M7 9v4h10V9M12 13v8"/>',
-  chalk:'<path d="M5 19 14 10l5 5-9 9z" transform="translate(0 -4)"/><path d="M15 8l3-3M3 21h3M9 21h1.5" stroke-dasharray="2 2"/>',
   tube:'<path d="M7 3h10l-1 8H8z"/><path d="M9.5 11l.8 3h3.4l.8-3"/><path d="M12 14v2.2"/><path d="M7.5 21c0-2.6 9-2.6 9 0 0 1-9 1-9 0z"/><path d="M10 18.4c1-1.2 3-1.2 4 0"/>',
   soft:'<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="7.5" stroke-dasharray="1.5 3.2"/>',
   flat:'<rect x="5" y="3" width="14" height="7" rx="1.5"/><path d="M9 10v3.5h6V10M12 13.5V21"/>',
-  fan:'<path d="M12 20 3.5 9.5a11 11 0 0 1 17 0z"/><path d="M12 20 7.5 7M12 20l4.5-13M12 20V6.5"/>',
-  dry:'<path d="M5 6h14M3.5 10h17M6 14h12M8 18h8" stroke-dasharray="3 2"/>',
   knife:'<path d="M14.5 3.5 21 10l-8 9-4-1-1-4z"/><path d="m8 18-5 4"/>',
   blend:'<path d="M2.5 15c3-7 5.5 7 9.5 0s6.5 7 9.5 0"/><path d="M2.5 9c3-7 5.5 7 9.5 0s6.5 7 9.5 0" opacity=".45"/>',
   swirl:'<path d="M12 12c1-1 2.5-.5 2.5 1s-2 2.5-3.5 2-3-2-2.5-4.5 3-4 5.5-3.5 4.5 3 4 6"/>',
@@ -3614,7 +3602,7 @@ const IC = {
 IC.classic = '<path d="M21 3 12.6 11.4"/><path d="m11.2 10 2.8 2.8"/><circle cx="8.2" cy="15.8" r="4.2"/>';
 const svgI = k => '<svg viewBox="0 0 24 24" aria-hidden="true">' + IC[k] + '</svg>';
 const CATS = [
-  {id:'acr', ar:'Brushes', tools:[['tube','Paste tube'], ['brush','Round'], ['classic','Classic round'], ['sharp','Sharp'], ['liner','Liner'], ['soft','Soft'], ['flat','Flat'], ['bright','Wide flat'], ['streak','Wet blend'], ['fan','Fan'], ['dry','Dry brush'], ['stipple','Stipple'], ['chalk','Grain']]},
+  {id:'acr', ar:'Brushes', tools:[['tube','Paste tube'], ['brush','Round'], ['classic','Classic round'], ['sharp','Sharp'], ['soft','Soft'], ['flat','Flat'], ['streak','Wet blend']]},
   {id:'knife', ar:'Knives', tools:[['knife','Knife'], ['blend','Blender'], ['swirl','Swirl']]},
   {id:'wc', ar:'Watercolour', tools:[['water','Wash'], ['fine','Fine'], ['drywc','Dry wash'], ['wbrush','Water brush'], ['blot','Blotter']]},
   {id:'util', ar:'Tools', tools:[['pencil','Pencil'], ['eyedrop','Picker'], ['erase','Eraser']]}
@@ -3984,7 +3972,7 @@ async function unpackProject(blob){
   gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, PW, PH, gl.RGBA, gl.UNSIGNED_BYTE, raw[5]);
   undoStack.length = 0; applySurface(); syncArChips(); syncQualChips(); layout(); dirty = true;
 }
-const APP_VERSION = '1.10.3';
+const APP_VERSION = '1.10.4';
 { const v = document.getElementById('verNote'); if (v) v.textContent = 'Seshat v' + APP_VERSION; }
 const IDBX = {
   db: null,
@@ -4731,7 +4719,7 @@ cv.addEventListener('pointercancel', mixEnd, true);
 
 /* ================= mixing table: a palette lying on the table behind the canvas (moves and zooms with it) ================= */
 const TBL = {on:false, vis:false, u:1.38, v:0.6, w:0.62, ar:768 / 960, saved:null, drawing:false};
-const T2M = {streak:'mblend', tube:'mbrush', sharp:'mbrush', liner:'mbrush', stipple:'mbrush', bright:'mbrush', chalk:'mbrush', brush:'mbrush', soft:'mbrush', flat:'mbrush', fan:'mbrush', dry:'mbrush', water:'mbrush', fine:'mbrush', drywc:'mbrush', wbrush:'mbrush', blot:'mclean', pencil:'mbrush', knife:'mknife', blend:'mblend', swirl:'mstir', eyedrop:'pick', erase:'mclean'};
+const T2M = {streak:'mblend', tube:'mbrush', sharp:'mbrush', brush:'mbrush', soft:'mbrush', flat:'mbrush', water:'mbrush', fine:'mbrush', drywc:'mbrush', wbrush:'mbrush', blot:'mclean', pencil:'mbrush', knife:'mknife', blend:'mblend', swirl:'mstir', eyedrop:'pick', erase:'mclean'};
 function tblScreen(){
   const z = V.z, lx = (TBL.u - 0.5) * rc.w * z, ly = (TBL.v - 0.5) * rc.h * z, c = Math.cos(V.rot), sn = Math.sin(V.rot);
   const w = TBL.w * rc.w * z;
@@ -5009,7 +4997,7 @@ $('#csStrip').addEventListener('click', () => { addToSlots(S.hex); toast('Added 
   const ic = (d) => '<svg viewBox="0 0 24 24">' + d + '</svg>';
   const sec = (icon, title, items) => '<details><summary>' + ic(icon) + title + '</summary><ul>' + items.map(i => '<li>' + i + '</li>').join('') + '</ul></details>';
   $('#infoSheet').innerHTML = '<div class="in"><h3>Features &amp; help</h3><p class="lead">A pocket studio for acrylic, watercolour and pencil with real-time lighting.</p>' +
-  sec(IC.brush, 'Acrylic brushes', ['<b>Paste tube</b>: tap to squeeze a dollop, keep holding to squeeze more, drag while pressing to pipe a ribbon of paint.', '<b>Round, Sharp, Liner, Soft, Flat, Wide flat, Fan, Dry, Stipple, Grain</b> – <b>Sharp</b> gives crisp clean edges, <b>Liner</b> is a thin detail brush, <b>Stipple</b> dabs textured dots, <b>Grain</b> leaves a chalky dry texture.', '<b>Brush studio</b> (sliders icon next to the size) edits the selected brush: load, flow, smear, bristles, edge, noise and more. Changes are remembered.', '<b>Impasto lighting</b>: thick paint casts real highlights and shadows. Change the light with the pad (top right).', '<b>Relief, texture, grooves, gloss</b> live in Settings → Look. Presets: Impasto, Oil, Matte.']) +
+  sec(IC.brush, 'Acrylic brushes', ['<b>Paste tube</b>: tap to squeeze a dollop, keep holding to squeeze more, drag while pressing to pipe a ribbon of paint.', '<b>Round, Classic round, Sharp, Soft, Flat, Wet blend</b> – <b>Sharp</b> gives crisp clean edges, <b>Soft</b> lays smooth even colour, <b>Flat</b> paints a wide blade, <b>Wet blend</b> drags and blends the wet paint already on the canvas.', '<b>Brush studio</b> (sliders icon next to the size) edits the selected brush: load, flow, smear, bristles, edge, noise and more. Changes are remembered.', '<b>Impasto lighting</b>: thick paint casts real highlights and shadows. Change the light with the pad (top right).', '<b>Relief, texture, grooves, gloss</b> live in Settings → Look. Presets: Impasto, Oil, Matte.']) +
   sec('<path d="M5 5v14" opacity=".45"/><path d="M9.7 5v14"/><path d="M14.3 5v14" opacity=".6"/><path d="M19 5v14" opacity=".85"/>', 'Colour variation &amp; mixed loads', ['The <b>striped button</b> under your colour sets how streaky the brush load is. At 0 every stroke is one clean colour; higher values give lighter and deeper streaks and keep a little of the last colour.', 'Pick from the <b>palette on the table</b> where colours are only half mixed and the brush takes up the streaks under it. The ring shows what it will take, and the colour square turns striped.', 'Each brush keeps its own setting; the same slider is in <b>Brush Studio</b>.']) +
   sec(IC.knife, 'Knives &amp; blending', ['<b>Palette knife</b> picks paint up in strands and drags it, leaving ridges.', '<b>Blender</b> softens and mixes wet paint without adding new colour.', '<b>Swirl</b> twists the paint around the touch point for marbled, organic mixing.']) +
   sec(IC.water, 'Watercolour', ['<b>Wash, Fine, Dry, Water brush, Blotter</b> – pigment travels through water, settles into paper texture and darkens at the edges as it dries.', '<b>Gravity pad / phone tilt</b> makes wet paint run downhill.', 'Paper type changes absorbency and grain (Surface).', 'Drying speed is in Settings → Drying.']) +
@@ -5029,7 +5017,7 @@ $('#psVary').addEventListener('click', () => {
   const pop = $('#varyPop'), was = !pop.hidden;
   closeSheet();
   if (was) return;
-  if (!VARY_OK(S.tool)) { toast('Colour variation is for the bristle brushes: Round, Flat, Fan and the rest', 2400); return; }
+  if (!VARY_OK(S.tool)) { toast('Colour variation is for the brushes: Round, Flat, Soft and Sharp', 2400); return; }
   pop.hidden = false; syncVaryPop();
   const b = $('#psVary').getBoundingClientRect(), sr = $('#pstrip').getBoundingClientRect();
   const left = sr.left < innerWidth / 2 ? sr.right + 8 : sr.left - 8 - pop.offsetWidth;
