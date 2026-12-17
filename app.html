@@ -486,7 +486,7 @@ body:has(#sheet:not([hidden])) #lmBtn,body:has(.sheet:not([hidden])) #lmBtn{visi
 #favSheet .ft svg{width:24px;height:24px;stroke:var(--cc,#fff);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 #favSheet .ft.fav{background:rgba(212,176,106,.26);box-shadow:inset 0 0 0 1.5px rgba(212,176,106,.8);color:#f2d79b}
 #favSheet .ft.fav::after{content:"★";position:absolute;top:3px;inset-inline-end:6px;font-size:12px;color:#f2d79b}
-#hoverIcon{position:fixed;left:0;top:0;will-change:transform;z-index:25;pointer-events:none;width:34px;height:34px;border-radius:50%;display:none;place-items:center;background:var(--panel);border:1px solid var(--line);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);box-shadow:0 4px 14px rgba(0,0,0,.4)}
+#hoverIcon{position:fixed;left:0;top:0;will-change:transform;z-index:25;pointer-events:none;width:34px;height:34px;border-radius:50%;display:none;place-items:center;background:var(--panel);border:1px solid var(--line);box-shadow:0 4px 14px rgba(0,0,0,.4)}
 #hoverIcon svg{width:20px;height:20px;stroke:var(--cc,#fff);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 
 /* ---- settings chips: full labels, wrap instead of truncating ---- */
@@ -668,6 +668,7 @@ body:has(#sheet:not([hidden])) #lmBtn,body:has(.sheet:not([hidden])) #lmBtn{visi
   <div class="r"><span>Gloss</span><input id="gloss" type="range" min="0" max="1.6" step="0.05" value="1"></div>
   <div class="r"><span>Mixing style</span><div class="chips" id="mixStyle"><button data-ms="0" class="on">Soft</button><button data-ms="1">Sharp</button></div></div>
   <div class="r"><span>Stroke smoothing</span><input id="smooth" type="range" min="0" max="1" step="0.05" value="0.45"></div>
+  <div class="r"><span>Pen pressure</span><div class="chips" id="penCurve"><button data-pc="0.5" class="on">Light</button><button data-pc="0.75">Medium</button><button data-pc="1.05">Firm</button></div></div>
   <div class="r"><span>Paint amount</span><input id="flow" type="range" min="0.4" max="1.8" step="0.05" value="1"></div>
   <div class="sec">Lighting</div>
   <div class="r"><span>Light mode</span><div class="chips wrap" id="lmChips"></div></div>
@@ -3164,7 +3165,7 @@ function toTex(e){
 }
 let bdir = {x:0, y:1}, penAz = null, spd = 0, spLast = null;
 function readPen(e){
-  pr = Math.pow(Math.max(0.05, e.pressure || 0.5), 0.75);
+  pr = Math.pow(Math.max(0.05, e.pressure || 0.5), S.penCurve || 0.5);   // Light: normal writing pressure already gives a full brush
   const tm = Math.hypot(e.tiltX || 0, e.tiltY || 0);
   tiltF = 1 + Math.min(1, tm / 70) * 0.6;
   // which way the pen leans, in canvas space: a flat brush faces the hand, so pulling along it gives the wide mark
@@ -3200,6 +3201,14 @@ function curR(){
   let r = S.size * tool.sizeMul * szScale();
   if (pen) r *= (0.4 + 0.8 * pr) * (tool.shape ? 1 : tiltF);
   return r;
+}
+// stamp spacing: a light pen touch makes the mark smaller, but the stamps do not get denser than they would
+// at a medium touch, so a stylus does not cost much more GPU work per stroke than a finger
+function spR(){
+  const r = curR();
+  if (!pen) return r;
+  const tool = activeTool();
+  return Math.max(r, S.size * tool.sizeMul * szScale() * 0.78 * (tool.shape ? 1 : tiltF));
 }
 let tailK = 1;
 const spMul = () => [1, 0.85, 0.6][S.q] || 1;     // Ultra stamps more densely: smoother edges and stroke ends, more GPU work
@@ -3268,7 +3277,7 @@ function smoothMove(p){
 }
 function moveTo(p){
   const dx = p.x - last.x, dy = p.y - last.y, dist = Math.hypot(dx, dy);
-  const sp = Math.max(1.5, curR() * (activeTool().sp || 0.2) * spMul());
+  const sp = Math.max(1.5, spR() * (activeTool().sp || 0.2) * spMul());
   if (dist < sp) return;
   const ux = dx / dist, uy = dy / dist;
   if (!hasDir) {
@@ -3289,7 +3298,7 @@ function moveTo(p){
 function liftTail(){
   const t = activeTool();
   if (!hasDir || !last || t.pencil || t.tube || t.carry || t.mode > 0.5 || t.stir || t.eyedrop) return;
-  const R = curR(), sp = Math.max(1.5, R * (t.sp || 0.2) * spMul()), n = S.q === 2 ? 9 : S.q === 1 ? 7 : 5;
+  const sp = Math.max(1.5, spR() * (t.sp || 0.2) * spMul()), n = S.q === 2 ? 9 : S.q === 1 ? 7 : 5;
   const sv = {x:last.x, y:last.y};
   for (let k = 1; k <= n; k++) {
     tailK = Math.pow(1 - k / (n + 1), 1.6);
@@ -3329,7 +3338,9 @@ cv.addEventListener('pointerdown', e => {
 cv.addEventListener('pointermove', e => {
   if (e.pointerType === 'pen') lastPen = performance.now();
   if (picking && e.pointerId === pid) { pickAt(toTex(e), e); return; }
-  updateRing(e);
+  // while a stylus is painting, the outline ring is hidden (the pen tip is the cursor); it shows again on hover
+  if (drawing && pen && e.pointerId === pid) { if (ring.style.display !== 'none') ring.style.display = 'none'; }
+  else updateRing(e);
   if (!drawing || e.pointerId !== pid) return;
   const evs = (e.getCoalescedEvents && e.getCoalescedEvents()) || [];
   const list = evs.length ? evs : [e];
@@ -3662,6 +3673,17 @@ $('#gloss').addEventListener('input', e => { S.gloss = +e.target.value; dirty = 
 $('#texInf').addEventListener('input', e => { S.texInf = +e.target.value; applySurface(); });
 $('#smooth').addEventListener('input', e => { S.smooth = +e.target.value; try { localStorage.setItem('acr_smooth', String(S.smooth)); } catch (_) {} });
 try { const sv = localStorage.getItem('acr_smooth'); if (sv != null) { S.smooth = +sv; $('#smooth').value = sv; } } catch (_) {}
+// pen pressure response: Light reaches a full brush with an ordinary touch, Firm needs a hard press (the old feel was Medium)
+S.penCurve = 0.5;
+try { const pv = localStorage.getItem('acr_pen'); if (pv != null && isFinite(+pv)) S.penCurve = +pv; } catch (_) {}
+document.querySelectorAll('#penCurve button').forEach(b => {
+  b.classList.toggle('on', Math.abs(+b.dataset.pc - S.penCurve) < 0.01);
+  b.addEventListener('click', () => {
+    S.penCurve = +b.dataset.pc;
+    document.querySelectorAll('#penCurve button').forEach(x => x.classList.toggle('on', x === b));
+    try { localStorage.setItem('acr_pen', String(S.penCurve)); } catch (_) {}
+  });
+});
 $('#groove').addEventListener('input', e => { S.groove = +e.target.value; });
 document.querySelectorAll('#mixStyle button').forEach(b => b.addEventListener('click', () => { S.mixStyle = +b.dataset.ms; document.querySelectorAll('#mixStyle button').forEach(x => x.classList.toggle('on', x === b)); }));
 $('#lInt').addEventListener('input', e => { S.lInt = +e.target.value; dirty = true; });
@@ -3962,7 +3984,7 @@ async function unpackProject(blob){
   gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, PW, PH, gl.RGBA, gl.UNSIGNED_BYTE, raw[5]);
   undoStack.length = 0; applySurface(); syncArChips(); syncQualChips(); layout(); dirty = true;
 }
-const APP_VERSION = '1.10.2';
+const APP_VERSION = '1.10.3';
 { const v = document.getElementById('verNote'); if (v) v.textContent = 'Seshat v' + APP_VERSION; }
 const IDBX = {
   db: null,
@@ -4291,6 +4313,8 @@ function gestState(){
 const regest = () => { gest = tpt.size >= 2 ? gestState() : null; };
 cv.addEventListener('pointerdown', e => {
   if (RS.on || MX.on || STUDY.on || S.refEdit || e.pointerType !== 'touch') return;
+  // a palm resting on the screen while the pen paints must not cancel the stroke or move the view
+  if (drawing && pen) { e.stopImmediatePropagation(); return; }
   // the first finger of a new touch: anything still listed is a finger whose lift was never seen
   if (e.isPrimary) tpt.clear();
   tpt.set(e.pointerId, {x:e.clientX, y:e.clientY});
@@ -4990,7 +5014,7 @@ $('#csStrip').addEventListener('click', () => { addToSlots(S.hex); toast('Added 
   sec(IC.knife, 'Knives &amp; blending', ['<b>Palette knife</b> picks paint up in strands and drags it, leaving ridges.', '<b>Blender</b> softens and mixes wet paint without adding new colour.', '<b>Swirl</b> twists the paint around the touch point for marbled, organic mixing.']) +
   sec(IC.water, 'Watercolour', ['<b>Wash, Fine, Dry, Water brush, Blotter</b> – pigment travels through water, settles into paper texture and darkens at the edges as it dries.', '<b>Gravity pad / phone tilt</b> makes wet paint run downhill.', 'Paper type changes absorbency and grain (Surface).', 'Drying speed is in Settings → Drying.']) +
   sec('<rect x="3" y="5" width="18" height="14" rx="4"/><circle cx="8" cy="12" r="1.6"/><circle cx="13" cy="9.5" r="1.3"/>', 'Mixing table', ['The <b>table button</b> on the colour strip puts a wooden palette on the table beside your canvas, like a real easel setup. It zooms, pans and rotates together with the canvas.', 'Use any brush with your current colour, the <b>knife</b> or <b>blender</b> to mix, <b>swirl</b> to stir, <b>eraser</b> to clean and the <b>picker</b> to load a mix as your painting colour.', 'Press the button again to hide it and return to your previous view.']) +
-  sec('<path d="M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.5 6.6 19.5l1.2-6L3.3 9.3l6.1-.7z"/>', 'Favourite tools &amp; pen hover', ['Tap <b>+</b> under the colour slots to choose any brushes and tools. They are added to the side strip with no limit; scroll the strip if it grows. Hold a favourite to remove it.', 'With a stylus that supports hover, the <b>current tool icon</b> floats next to the brush-size ring before the pen touches the screen.']) +
+  sec('<path d="M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.5 6.6 19.5l1.2-6L3.3 9.3l6.1-.7z"/>', 'Favourite tools &amp; pen hover', ['Tap <b>+</b> under the colour slots to choose any brushes and tools. They are added to the side strip with no limit; scroll the strip if it grows. Hold a favourite to remove it.', 'With a stylus that supports hover, the <b>current tool icon</b> floats next to the brush-size ring before the pen touches the screen.', '<b>Pen pressure</b> (Settings): <b>Light</b> gives a full brush with an ordinary touch, <b>Firm</b> needs a hard press for full size and paint. A palm resting on the screen while the pen paints is ignored.']) +
   sec(IC.pencil, 'Pencil, reference &amp; layers', ['<b>Graphite pencil</b> follows the paper tooth.', '<b>Layers</b>: reference photo, pencil, watercolour and acrylic can be re-ordered, hidden and faded.', '<b>Import</b> a photo as a reference or extract pencil guide lines from it.', '<b>3D light study</b> (Layers panel): rotate a head or basic form, move the light, pick 3 or 5 value steps, then <b>pin it as a reference</b> under your painting.']) +
   sec('<circle cx="12" cy="12" r="9"/><circle cx="8.5" cy="10" r="1.2"/><circle cx="12.5" cy="7.5" r="1.2"/><circle cx="16" cy="11" r="1.2"/>', 'Colours', ['<b>Quick strip</b> (left edge) keeps 6 favourite colours. Tap the top swatch to open the <b>colour wheel</b> and the full library: spectrum, neutrals, skin tones, tubes, metallics, glossy and glow (neon) paints.', '<b>Mixing board</b>: paint with tube colours, mix with the knife, then use the result. Mixing uses a pigment model, so blue + yellow gives green, not grey.', '<b>Match mode</b> compares your mix to a target colour and shows the difference.', '<b>Picker</b> samples any colour from your painting.']) +
   sec('<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>', 'Surface &amp; light', ['<b>Surface</b>: hot-press, cold-press, rough, kraft, linen, cotton, panel – each with its own grain.', '<b>Ground colour</b> can be changed at any time without erasing paint.', '<b>Light</b>: nine lighting modes (Studio, Daylight, Window, Warm lamp, Golden hour, Raking, Overhead, Blacklight, Spotlight) plus intensity, warmth and shadow strength in Settings. Tap the light ball at the top right to switch mode.', '<b>Glow paints</b> (Colours → Glow) light themselves and spill a halo on the canvas. They look best in Blacklight mode.']) +
