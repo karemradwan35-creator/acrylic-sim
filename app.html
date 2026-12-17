@@ -1012,16 +1012,18 @@ void main(){
   float twv = mix(weave(uv * vec2(350.0 * uAR, 350.0) * uWF), grain(uv), uPaperK);
   float thP = (1.0 - uPress) * 0.85;
   float touch = uPress > 0.999 ? 1.0 : mix(smoothstep(thP - 0.16, thP + 0.08, twv), 1.0, smoothstep(0.04, 0.3, h0));
-  dep *= touch;
   float dc = uFlow * 0.05 * dep * mix(1.0, 0.6 + 0.8 * rnd2, uBristle) * mix(1.0, cr.a, uUseCarry);
   float rcoord = (uBristle + uBlade > 0.5) ? abs(qy) : r;
   dc *= 1.0 + 0.8 * (1.0 - min(uPlow * 1.6, 1.0)) * smoothstep(0.68, 1.0, rcoord);   // the plow builds real ridges instead
-  dc *= max(0.25, 1.0 + uTexInf * 0.9 * (twv - 0.55));
+  // the weave and a light touch shape the paint body (relief) only: the colour still reaches into the valleys,
+  // so the canvas never shows through as a grey haze over the painting
+  float dcC = dc * mix(0.6, 1.0, touch);
+  dc *= mix(0.3, 1.0, touch) * max(0.25, 1.0 + uTexInf * 0.9 * (twv - 0.55));
   float dv = dc * sat;                                    // height gain is limited on thick paint, colour coverage is not
   float wetvol = min(h1, 0.25) * smoothstep(0.03, 0.45, w1); // the brush only works the top skin of wet paint
-  float mixw = dc / (dc + wetvol * 0.3 + 0.0004);
+  float mixw = dcC / (dcC + wetvol * 0.3 + 0.0004);
   vec3 cmix = mixKM(c1, brushCol, mixw);
-  float cover = 1.0 - exp(-dc * 36.0);
+  float cover = 1.0 - exp(-dcC * 36.0);
   vec3 c2 = mix(c1, cmix, cover);
   float h2 = h1 + dv;
   float matW = cover * mixw * (1.0 - uUseCarry);
@@ -2081,11 +2083,8 @@ void main(){
       else if (id == 2) base *= Tw;
       else base = mix(base * tint, acr, cover);
     }
-    // the weave / paper tooth shows through thin paint (peaks catch less paint)
-    float txv = mix(weave(uv * vec2(350.0 * uAR, 350.0) * uWF), grain(uv), uPaper);
-    float paintAmt = smoothstep(0.004, 0.05, h);
-    base = mix(base, B0, clamp(TIn * 0.5 * (txv - 0.4), 0.0, 0.6) * (1.0 - smoothstep(0.08, 0.7, h)) * paintAmt);
-    base *= 1.0 + TIn * 0.18 * (txv - 0.55) * (1.0 - smoothstep(0.0, 0.6, h)) * paintAmt;
+    // the weave / paper tooth under the paint shows only as relief (it is in heightAt and gets lit),
+    // never as ground colour washed over the paint
 
     float Hc = heightAt(uv);
     float hx1 = heightAt(uv + vec2(px.x, 0.0));
@@ -3963,7 +3962,7 @@ async function unpackProject(blob){
   gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, PW, PH, gl.RGBA, gl.UNSIGNED_BYTE, raw[5]);
   undoStack.length = 0; applySurface(); syncArChips(); syncQualChips(); layout(); dirty = true;
 }
-const APP_VERSION = '1.10.1';
+const APP_VERSION = '1.10.2';
 { const v = document.getElementById('verNote'); if (v) v.textContent = 'Seshat v' + APP_VERSION; }
 const IDBX = {
   db: null,
