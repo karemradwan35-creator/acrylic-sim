@@ -172,6 +172,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 .hint{font-size:12px;color:var(--muted);text-align:center;grid-column:1/-1}
 #rpanel{bottom:calc(10px + env(safe-area-inset-bottom,0px));max-height:62vh;gap:8px}
 #rsl{display:grid;gap:10px;max-height:34vh;overflow-y:auto}
+#rsLook,#rsAge{display:grid;gap:10px}
 #vpill{position:fixed;top:calc(env(safe-area-inset-top,0px) + 14px);left:50%;transform:translateX(-50%);display:flex;gap:2px;background:var(--panel);border-radius:999px;padding:3px;box-shadow:0 3px 12px rgba(0,0,0,.25)}
 #vpill button{border:0;background:none;min-width:34px;height:34px;border-radius:999px;font-size:18px;font-weight:700;padding:0 6px;color:var(--ink)}
 #vpill #vFit{font-size:12px;min-width:48px}
@@ -644,6 +645,8 @@ body:has(#sheet:not([hidden])) #lmBtn,body:has(.sheet:not([hidden])) #lmBtn{visi
 
 <div id="rpanel" class="sheet" hidden>
   <div id="rsl" hidden>
+  <div class="r"><span>Show</span><div class="chips" id="rTab"><button data-t="look" class="on">Look</button><button data-t="age">Age</button></div></div>
+  <div id="rsLook">
   <div class="r"><span>Depth of field</span><input id="rAper" type="range" min="0" max="1" step="0.01" value="0.3"></div>
   <div class="r"><span>Focus point</span><input id="rFocus" type="range" min="0" max="1" step="0.01" value="0.4"></div>
   <div class="r"><span>Bloom</span><input id="rBloom" type="range" min="0" max="1" step="0.01" value="0.4"></div>
@@ -653,6 +656,16 @@ body:has(#sheet:not([hidden])) #lmBtn,body:has(.sheet:not([hidden])) #lmBtn{visi
   <div class="r"><span>Colour warmth</span><input id="rWarm" type="range" min="0" max="1" step="0.01" value="0.25"></div>
   <div class="r"><span>Background</span><div class="chips" id="rScene"><button data-sc="0">Dark</button><button data-sc="1">Wall</button><button data-sc="2" class="on">Wood</button><button data-sc="3">Stone</button></div></div>
   <div class="r"><span>Studio lights</span><div class="chips" id="rStudio"><button data-st="1" class="on">On</button><button data-st="0">Off</button></div></div>
+  </div>
+  <div id="rsAge" hidden>
+  <div class="r"><span>Preset</span><div class="chips" id="rAgeP"><button data-p="0" class="on">New</button><button data-p="1">Aged</button><button data-p="2">Old master</button></div></div>
+  <div class="r"><span>Cracks</span><input id="rCrack" type="range" min="0" max="1" step="0.01" value="0"></div>
+  <div class="r"><span>Crack size</span><input id="rCrackSz" type="range" min="0" max="1" step="0.01" value="0.45"></div>
+  <div class="r"><span>Wrinkles</span><input id="rWrink" type="range" min="0" max="1" step="0.01" value="0"></div>
+  <div class="r"><span>Yellow varnish</span><input id="rVarn" type="range" min="0" max="1" step="0.01" value="0"></div>
+  <div class="r"><span>Grime</span><input id="rGrime" type="range" min="0" max="1" step="0.01" value="0"></div>
+  <div class="btns"><button class="btn" id="rAgeSeed">New crack pattern</button></div>
+  </div>
   </div>
   <div class="btns"><button class="btn" id="rBack">Back to painting</button><button class="btn" id="rFold">Settings</button><button class="btn" id="rSave">Save</button></div>
   <div class="hint">Drag to tilt · pinch to zoom · two fingers to move · double-tap to reset.</div>
@@ -1907,6 +1920,12 @@ uniform vec4 uOrder;
 uniform vec2 uVC;
 uniform vec2 uVS;
 uniform vec2 uVR;
+uniform float uCrack;
+uniform float uCrackSz;
+uniform float uWrink;
+uniform float uVarn;
+uniform float uGrime;
+uniform float uAgeSeed;
 out vec4 fragColor;
 ${NOISE}
 float TIn = 0.0;
@@ -1960,6 +1979,62 @@ vec3 backdrop(vec2 bp, float kind){
 }
 vec3 soft(vec3 x){ return mix(x, 0.85 + 0.15 * (1.0 - exp(-(x - 0.85) / 0.15)), step(0.85, x)); }
 
+/* ageing (render mode): craquelure, drying wrinkles, yellowed varnish and grime, like an old oil painting */
+vec2 hash22(vec2 p){ return vec2(hash21(p), hash21(p + 17.31)); }
+// one order of cracks: a jittered cell network, each island bounded by the cracks between neighbouring cells.
+// x = crack line (0..1), y = relief (groove in the crack, island rims curling up), z = edge distance
+vec3 craqLayer(vec2 p, float amt, float w, float aa, float seed){
+  vec2 ip = floor(p), fp = fract(p);
+  float d1 = 9.0, d2 = 9.0;
+  vec2 r1 = vec2(0.0), r2 = vec2(1.0), c1 = vec2(0.0), c2 = vec2(1.0);
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    vec2 g = vec2(float(i), float(j));
+    vec2 r = g + 0.1 + 0.8 * hash22(ip + g + seed) - fp;
+    float d = dot(r, r);
+    if (d < d1) { d2 = d1; r2 = r1; c2 = c1; d1 = d; r1 = r; c1 = ip + g; }
+    else if (d < d2) { d2 = d; r2 = r; c2 = ip + g; }
+  }
+  float e = dot(0.5 * (r1 + r2), normalize(r2 - r1 + 1e-5));
+  // every crack (pair of islands) gets its own threshold: few open at low amounts, all of them at full
+  float eh = fract(hash21(c1 + c2 + seed * 1.7) + 0.37 * hash21(abs(c1 - c2) * 3.1 + seed));
+  float str = smoothstep(eh - 0.12, eh + 0.12, amt * 1.3 - 0.12) * (0.6 + 0.4 * hash21(c1 * 1.3 + c2 * 0.7 + seed));
+  float thin = clamp(w / max(aa, 1e-4) * 1.3, 0.3, 1.0);      // a crack thinner than a pixel is drawn fainter, not wider
+  float line = str * thin * (1.0 - smoothstep(w * 0.5, w * 0.5 + aa, e));
+  float groove = 1.0 - smoothstep(0.0, w * 1.7 + aa, e);
+  float cup = 1.0 - smoothstep(0.0, 0.42, e); cup *= cup;
+  return vec3(line, str * (cup * 0.45 - groove * 0.6), e);
+}
+// relief added by ageing (same units as paint height) and the crack line under it
+float ageH(vec2 uv, float pix, out float ln){
+  vec2 p = uv * vec2(uAR, 1.0);
+  ln = 0.0;
+  float hgt = 0.0;
+  if (uCrack > 0.001) {
+    float S = mix(46.0, 9.0, uCrackSz);
+    vec2 q = p * S * vec2(1.0, 1.1);
+    q += (vec2(vnoise(q * 0.3 + 4.1 + uAgeSeed), vnoise(q * 0.3 + 9.7 - uAgeSeed)) - 0.5) * 1.3;
+    q += (vec2(vnoise(q * 3.3 + 1.7), vnoise(q * 3.3 + 6.2)) - 0.5) * 0.17;
+    float aa = pix * S * 1.2;
+    float w = (0.0011 * S + 0.012) * (0.75 + 0.5 * uCrack);
+    vec3 a = craqLayer(q, uCrack, w, aa, uAgeSeed);
+    float amt2 = clamp((uCrack - 0.3) / 0.7, 0.0, 1.0);
+    vec2 q2 = q * 2.35 + 11.3;
+    q2 += (vec2(vnoise(q2 * 2.9 + 3.3), vnoise(q2 * 2.9 + 8.8)) - 0.5) * 0.22;
+    vec3 b = craqLayer(q2, amt2 * 0.95, w * 1.5, aa * 2.35, uAgeSeed + 5.0);
+    ln = max(a.x, b.x * 0.72);
+    hgt += (a.y + b.y * 0.45) * 0.022 * smoothstep(0.0, 0.2, uCrack);
+  }
+  if (uWrink > 0.001) {
+    // drying wrinkles: a fine skin of meandering ridges
+    vec2 r = p * 64.0;
+    r += (vec2(vnoise(r * 0.17 + 2.0 + uAgeSeed), vnoise(r * 0.17 + 5.0)) - 0.5) * 3.4;
+    float n1 = 1.0 - abs(vnoise(r) * 2.0 - 1.0);
+    float n2 = 1.0 - abs(vnoise(r * 2.3 + 7.0) * 2.0 - 1.0);
+    hgt += (n1 * n1 * n1 * 0.65 + n2 * n2 * 0.35) * uWrink * 0.028;
+  }
+  return hgt;
+}
+
 void main(){
   vec2 fc = gl_FragCoord.xy;
   TIn = uBoard > 0.5 ? 0.0 : uTexInf;
@@ -1994,6 +2069,7 @@ void main(){
     V = normalize(vec3(dot(Vw, tT), dot(Vw, tB), dot(Vw, tN)));
   }
   bool inside = uv.x >= 0.0 && uv.x <= 1.0 && uv.y >= 0.0 && uv.y <= 1.0;
+  float pixUV = length(fwidth(uv));
   if (uBoard > 0.5) {
     float bar = uBR.z / uBR.w;
     vec2 bq = (uv - 0.5) * vec2(bar, 1.0);
@@ -2109,6 +2185,35 @@ void main(){
     }
     float cav = (hx1 + hx0 + hy1 + hy0) * 0.25 - Hc;
     float ao = 1.0 - 0.32 * (1.0 - exp(-max(cav, 0.0) * K * 0.5));
+    float ageLn = 0.0;
+    if (uCrack + uWrink + uVarn + uGrime > 0.001 && uBoard < 0.5) {
+      float pix = clamp(pixUV, px.y * 0.15, px.y * 6.0);
+      float lx, ly;
+      float a0 = ageH(uv, pix, ageLn);
+      float ax = ageH(uv + vec2(pix, 0.0), pix, lx);
+      float ay = ageH(uv + vec2(0.0, pix), pix, ly);
+      vec2 ag = vec2((ax - a0) * px.x, (ay - a0) * px.y) / pix;
+      N = normalize(vec3(N.xy / N.z - ag * K, 1.0));
+      vec2 pa = uv * vec2(uAR, 1.0);
+      // yellowed, unevenly aged varnish: warms and dulls everything under it
+      float vn = vnoise(pa * 2.2 + 3.0 + uAgeSeed) * 0.6 + vnoise(pa * 7.0 + 1.3) * 0.4;
+      float va = uVarn * (0.7 + 0.6 * vn);
+      base = mix(base, vec3(dot(base, vec3(0.299, 0.587, 0.114))), 0.14 * clamp(va, 0.0, 1.0));
+      base *= mix(vec3(1.0), vec3(0.92, 0.75, 0.42), clamp(va, 0.0, 1.2));
+      // grime: mottled dirt, darker in the hollows of the impasto, a few specks of dust and paint loss
+      float mott = vnoise(pa * 5.0 + 7.0 + uAgeSeed) * 0.6 + vnoise(pa * 21.0 + 2.0) * 0.4;
+      base *= mix(vec3(1.0), vec3(0.80, 0.73, 0.62), clamp(uGrime * (0.35 + 0.6 * mott), 0.0, 1.0));
+      base *= 1.0 - uGrime * 0.55 * (1.0 - exp(-max(cav, 0.0) * K * 0.6));
+      vec2 spq = pa * 430.0, scl = floor(spq);
+      vec2 sfp = fract(spq) - 0.5 - (hash22(scl + uAgeSeed) - 0.5) * 0.5;
+      float rad = 0.08 + 0.14 * hash21(scl + 4.4);
+      float spk = step(hash21(scl + 13.1 + uAgeSeed), uGrime * 0.025) * (1.0 - smoothstep(rad - 0.06, rad + 0.06, length(sfp)));
+      base = mix(base, hash21(scl + 2.2) > 0.85 ? mix(base, vec3(0.72, 0.68, 0.60), 0.6) : base * 0.35, spk * 0.8);
+      // the cracks: dark with old dirt, in their own shadow
+      vec3 crackCol = base * (0.24 - 0.1 * uGrime) + vec3(0.010, 0.007, 0.004);
+      base = mix(base, crackCol, ageLn * smoothstep(0.0, 0.2, uCrack));
+      ao *= 1.0 - 0.35 * ageLn;
+    }
 
     float ndl = max(dot(N, L), 0.0);
     float ndv = max(dot(N, V), 0.001);
@@ -2133,6 +2238,7 @@ void main(){
     float flake = clamp(1.0 - t1.a, 0.0, 1.0) * aShow;
     // microfacet specular (GGX + Schlick Fresnel): wet / glossy paint gives tight highlights, dry canvas stays matte
     float rough = clamp(mix(0.55, 0.2, wetk) / (0.55 + 0.45 * glossMul), 0.06, 0.9);
+    rough = mix(rough, min(rough, 0.32), 0.6 * uVarn);
     float aa = rough * rough, a2 = aa * aa;
     float dd = ndh * ndh * (a2 - 1.0) + 1.0;
     float Dg = a2 / (3.14159265 * dd * dd);
@@ -2140,6 +2246,7 @@ void main(){
     float Gv = 0.25 / ((ndl * (1.0 - kk) + kk) * (ndv * (1.0 - kk) + kk));
     float Fr = 0.045 + 0.955 * pow(1.0 - vdh, 5.0);
     float specAmt = (0.35 + 0.65 * cov) * (0.6 + 0.5 * max(wet, smoothstep(0.03, 0.3, Wd))) * uGloss * glossMul;
+    specAmt = max(specAmt, 0.7 * uVarn * uGloss) * (1.0 - 0.85 * ageLn);   // a varnish layer is glossy; its cracks are not
     vec3 spec = keyCol * Dg * Gv * Fr * ndl * specAmt * shadow;
     spec += vec3(pow(ndh, 14.0) * 0.16 * pen * uGloss);                         // graphite sheen
     vec3 envR = ((uStudio > 0.5 && uPersp > 0.5) ? studioEnv(reflect(-V, N), L) : envMap(reflect(-V, N), L)) * Fr * wetk * (0.3 + 0.7 * cov) * uGloss * glossMul * 0.25;
@@ -2988,6 +3095,7 @@ function setDisp(u, w, h, persp, hdr){
   const LID = {ref:0, pen:1, wc:2, acr:3};
   gl.uniform4f(u.uOrder, LID[S.order[0]], LID[S.order[1]], LID[S.order[2]], LID[S.order[3]]);
   gl.uniform1f(u.uPaper, SURF[S.surfType].kind === 'paper' ? 1 : 0);
+  gl.uniform1f(u.uCrack, 0); gl.uniform1f(u.uWrink, 0); gl.uniform1f(u.uVarn, 0); gl.uniform1f(u.uGrime, 0);   // ageing is a render-mode look
   gl.uniform1f(u.uTexAmp, SURF[S.surfType].amp);
   gl.uniform1f(u.uPersp, persp ? 1 : 0);
   gl.uniform1f(u.uHDR, hdr ? 1 : 0);
@@ -3033,7 +3141,7 @@ function renderMix(tray){
 }
 
 /* ---------- render mode: tilted canvas, depth of field, bloom, grading ---------- */
-const RS = {on:false, yaw:-0.33, pitch:0.16, zoom:1, aper:0.3, focus:0.4, bloom:0.4, vig:0.45, grain:0.35, exp:1.05, warm:0.25, scene:2, studio:true, px:0, py:0, fol:null, rec:false};
+const RS = {on:false, yaw:-0.33, pitch:0.16, zoom:1, aper:0.3, focus:0.4, bloom:0.4, vig:0.45, grain:0.35, exp:1.05, warm:0.25, scene:2, studio:true, px:0, py:0, fol:null, rec:false, crack:0, crackSz:0.45, wrink:0, varn:0, grime:0, ageSeed:0};
 let RR = null;
 function makeRT(w, h){
   const t = gl.createTexture();
@@ -3086,6 +3194,8 @@ function renderFinal(){
   gl.uniform1f(u.uDist, dist); gl.uniform1f(u.uTanV, tanV); gl.uniform1f(u.uAsp, asp);
   gl.uniform2f(u.uWorld, arC, 1); gl.uniform1f(u.uFocus, dist * (0.6 + RS.focus)); gl.uniform1f(u.uAper, RS.aper);
   gl.uniform1f(u.uBack, RS.scene); gl.uniform1f(u.uStudio, RS.studio ? 1 : 0);
+  gl.uniform1f(u.uCrack, RS.crack); gl.uniform1f(u.uCrackSz, RS.crackSz); gl.uniform1f(u.uWrink, RS.wrink);
+  gl.uniform1f(u.uVarn, RS.varn); gl.uniform1f(u.uGrime, RS.grime); gl.uniform1f(u.uAgeSeed, RS.ageSeed);
   gl.uniform1f(u.uShiftY, (RS.rec ? 0 : Math.min(0.6, (rpanel.offsetHeight + 8) / innerHeight)) + panY); gl.uniform1f(u.uPanX, panX);
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   // 2. bloom: bright pass then two blur rounds
@@ -3976,7 +4086,7 @@ async function unpackProject(blob){
   gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, PW, PH, gl.RGBA, gl.UNSIGNED_BYTE, raw[5]);
   undoStack.length = 0; applySurface(); syncArChips(); syncQualChips(); layout(); dirty = true;
 }
-const APP_VERSION = '1.10.5';
+const APP_VERSION = '1.11.0';
 { const v = document.getElementById('verNote'); if (v) v.textContent = 'Seshat v' + APP_VERSION; }
 const IDBX = {
   db: null,
@@ -4372,6 +4482,23 @@ $('#rSave').addEventListener('click', () => {
 });
 [['rAper','aper'],['rFocus','focus'],['rBloom','bloom'],['rVig','vig'],['rGrain','grain'],['rExp','exp'],['rWarm','warm']].forEach(([id, k]) =>
   $('#' + id).addEventListener('input', e => { RS[k] = +e.target.value; dirty = true; }));
+// Age: cracks, wrinkles, yellowed varnish and grime, so the painting looks centuries old
+const AGE_IN = [['rCrack','crack'],['rCrackSz','crackSz'],['rWrink','wrink'],['rVarn','varn'],['rGrime','grime']];
+const AGE_P = [{crack:0, wrink:0, varn:0, grime:0}, {crack:0.45, crackSz:0.4, wrink:0.2, varn:0.35, grime:0.25}, {crack:0.85, crackSz:0.45, wrink:0.35, varn:0.6, grime:0.5}];
+function ageChips(i){ document.querySelectorAll('#rAgeP button').forEach(b => b.classList.toggle('on', +b.dataset.p === i)); }
+AGE_IN.forEach(([id, k]) => $('#' + id).addEventListener('input', e => { RS[k] = +e.target.value; ageChips(-1); dirty = true; }));
+$('#rAgeP').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  Object.assign(RS, AGE_P[+b.dataset.p]);
+  AGE_IN.forEach(([id, k]) => { $('#' + id).value = RS[k]; });
+  ageChips(+b.dataset.p); dirty = true;
+});
+$('#rAgeSeed').addEventListener('click', () => { RS.ageSeed = (RS.ageSeed + 37.13) % 997; dirty = true; });
+$('#rTab').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  $('#rsLook').hidden = b.dataset.t !== 'look'; $('#rsAge').hidden = b.dataset.t !== 'age';
+  document.querySelectorAll('#rTab button').forEach(x => x.classList.toggle('on', x === b)); dirty = true;
+});
 const rptr = new Map(); let pinch0 = 0, zoom0 = 1, rmid = null;
 const clampN = (v, a, b) => Math.max(a, Math.min(b, v));
 function rAnchor(){
@@ -5010,7 +5137,7 @@ $('#csStrip').addEventListener('click', () => { addToSlots(S.hex); toast('Added 
   sec(IC.pencil, 'Pencil, reference &amp; layers', ['<b>Graphite pencil</b> follows the paper tooth.', '<b>Layers</b>: reference photo, pencil, watercolour and acrylic can be re-ordered, hidden and faded.', '<b>Import</b> a photo as a reference or extract pencil guide lines from it.', '<b>3D light study</b> (Layers panel): rotate a head or basic form, move the light, pick 3 or 5 value steps, then <b>pin it as a reference</b> under your painting.']) +
   sec('<circle cx="12" cy="12" r="9"/><circle cx="8.5" cy="10" r="1.2"/><circle cx="12.5" cy="7.5" r="1.2"/><circle cx="16" cy="11" r="1.2"/>', 'Colours', ['<b>Quick strip</b> (left edge) keeps 6 favourite colours. Tap the top swatch to open the <b>colour wheel</b> and the full library: spectrum, neutrals, skin tones, tubes, metallics, glossy and glow (neon) paints.', '<b>Mixing board</b>: paint with tube colours, mix with the knife, then use the result. Mixing uses a pigment model, so blue + yellow gives green, not grey.', '<b>Match mode</b> compares your mix to a target colour and shows the difference.', '<b>Picker</b> samples any colour from your painting.']) +
   sec('<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>', 'Surface &amp; light', ['<b>Surface</b>: hot-press, cold-press, rough, kraft, linen, cotton, panel – each with its own grain.', '<b>Ground colour</b> can be changed at any time without erasing paint.', '<b>Light</b>: nine lighting modes (Studio, Daylight, Window, Warm lamp, Golden hour, Raking, Overhead, Blacklight, Spotlight) plus intensity, warmth and shadow strength in Settings. Tap the light ball at the top right to switch mode.', '<b>Glow paints</b> (Colours → Glow) light themselves and spill a halo on the canvas. They look best in Blacklight mode.']) +
-  sec('<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="12" cy="12" r="3"/>', 'Render, record &amp; export', ['<b>Render mode</b> tilts the canvas in 3D with depth of field, bloom, vignette, grain and exposure.', '<b>Record</b> (red camera button): <b>Live</b> records in real time, <b>Timelapse</b> speeds your painting up smoothly. Drag the red frame to choose what is filmed, pick a camera move (Orbit, Follow, Action, Blur), video look and quality. The camera is baked into the video, so it cannot be changed afterwards.', '<b>Save as image</b> exports a PNG.', 'Choose canvas ratio (4:5, 1:1, A4, 9:16 …) or a custom size, and a quality level. Ultra looks smoothest but is heavier.']) +
+  sec('<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="12" cy="12" r="3"/>', 'Render, record &amp; export', ['<b>Render mode</b> tilts the canvas in 3D with depth of field, bloom, vignette, grain and exposure.', 'Render settings → <b>Age</b> makes the painting look centuries old: <b>Cracks</b> (craquelure, with <b>Crack size</b> and <b>New crack pattern</b>), <b>Wrinkles</b> in the paint skin, <b>Yellow varnish</b> and <b>Grime</b>. Try the <b>Old master</b> preset, then tilt the canvas under the light to see the cracked islands catch it. It is only a look: your painting itself is not changed.', '<b>Record</b> (red camera button): <b>Live</b> records in real time, <b>Timelapse</b> speeds your painting up smoothly. Drag the red frame to choose what is filmed, pick a camera move (Orbit, Follow, Action, Blur), video look and quality. The camera is baked into the video, so it cannot be changed afterwards.', '<b>Save as image</b> exports a PNG.', 'Choose canvas ratio (4:5, 1:1, A4, 9:16 …) or a custom size, and a quality level. Ultra looks smoothest but is heavier.']) +
   sec('<path d="M4 4h12l4 4v12H4z"/><path d="M8 4v5h7V4M8 20v-6h8v6"/>', 'Saving &amp; performance', ['Your painting is <b>saved automatically</b> on this device and restored when you reopen the app. Clearing the browser data deletes it, so use <b>Save project</b> in Settings to keep a copy file.', '<b>Open project</b> loads a saved file. The reference image is not stored in it.', 'The <b>Performance</b> meter in Settings shows how smoothly the app runs: green is smooth, red means the device is struggling. Lower the quality or canvas size if it turns red.']) +
   sec('<path d="M5 12h14M12 5l7 7-7 7"/>', 'Gestures', ['Pinch to zoom and drag with two fingers to move the canvas. Twist the two fingers clearly to rotate it.', 'Tap the percentage in the zoom pill to fit the canvas; ↻ turns it 90°. Use the undo button for the last stroke.']) + '</div>';
 })();
