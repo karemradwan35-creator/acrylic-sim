@@ -720,7 +720,7 @@ body:has(#sheet:not([hidden])) #lmBtn,body:has(.sheet:not([hidden])) #lmBtn{visi
   <div id="tools" role="group" aria-label="Tools"></div>
   <div class="row">
     <button class="ib" id="brushCfg" aria-label="Brush settings"><svg viewBox="0 0 24 24"><path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4"/></svg></button>
-    <div id="sizeWrap"><input id="size" type="range" min="6" max="70" value="26" aria-label="Tool size"><span id="sizeV">26</span></div>
+    <div id="sizeWrap"><input id="size" type="range" min="0" max="100" value="52" aria-label="Tool size"><span id="sizeV">26</span></div>
     <button class="ib" id="undo" aria-label="Undo"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
     <button class="ib" id="layBtn" aria-label="Layers"><svg viewBox="0 0 24 24"><path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/></svg></button>
     <button class="ib" id="renderBtn" aria-label="Render"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m14.31 8 5.74 9.94M9.69 8h11.48M7.38 12l5.74-9.94M9.69 16 3.95 6.06M14.31 16H2.83m13.79-4-5.74 9.94"/></svg></button>
@@ -2523,7 +2523,8 @@ function stamp(x, y, dx, dy, step, load, R, tool, flow, seed, mdx, mdy){
   gl.uniform1f(u.uFlow, flow);
   gl.uniform1f(u.uSmear, tool.smear);
   gl.uniform1f(u.uLevel, tool.level);
-  gl.uniform1f(u.uBristle, tool.bristle);
+  const tiny = Math.min(1, Math.max(0, (R - 1) / 2.5));
+  gl.uniform1f(u.uBristle, tool.bristle * tiny);
   gl.uniform1f(u.uBlade, tool.shape);
   gl.uniform1f(u.uBlur, tool.blur);
   gl.uniform1f(u.uSeed, seed);
@@ -2539,7 +2540,7 @@ function stamp(x, y, dx, dy, step, load, R, tool, flow, seed, mdx, mdy){
   gl.uniform1f(u.uStir, tool.stir || 0);
   gl.uniform2f(u.uMove, mdx == null ? dx : mdx, mdy == null ? dy : mdy);
   gl.uniform1f(u.uUseRes, STK.res && (tool.pick > 0 || tool.vary > 0) && !tool.carry ? 1 : 0);
-  gl.uniform1f(u.uPlow, tool.plow || 0);
+  gl.uniform1f(u.uPlow, (tool.plow || 0) * tiny);
   gl.uniform1f(u.uGap, ((tool.gap != null ? tool.gap : 0.12) + (tool.carry ? 0 : 0.22 * load)) * STK.gapMul);
   gl.uniform1f(u.uPress, STK.press);
   gl.uniform1f(u.uGlaze, tool.glaze || 0);
@@ -3399,7 +3400,7 @@ function smoothMove(p){
 }
 function moveTo(p){
   const dx = p.x - last.x, dy = p.y - last.y, dist = Math.hypot(dx, dy);
-  const sp = Math.max(1.5, spR() * (activeTool().sp || 0.2) * spMul());
+  const sR = spR(), sp = Math.max(Math.min(1.5, sR * 0.5), sR * (activeTool().sp || 0.2) * spMul());
   if (dist < sp) return;
   const ux = dx / dist, uy = dy / dist;
   if (!hasDir) {
@@ -3420,7 +3421,7 @@ function moveTo(p){
 function liftTail(){
   const t = activeTool();
   if (!hasDir || !last || t.pencil || t.tube || t.carry || t.mode > 0.5 || t.stir || t.eyedrop) return;
-  const sp = Math.max(1.5, spR() * (t.sp || 0.2) * spMul()), n = S.q === 2 ? 9 : S.q === 1 ? 7 : 5;
+  const sR = spR(), sp = Math.max(Math.min(1.5, sR * 0.5), sR * (t.sp || 0.2) * spMul()), n = S.q === 2 ? 9 : S.q === 1 ? 7 : 5;
   const sv = {x:last.x, y:last.y};
   for (let k = 1; k <= n; k++) {
     tailK = Math.pow(1 - k / (n + 1), 1.6);
@@ -3784,7 +3785,9 @@ function setTool(name){
   updateCats();
 }
 updateCats();
-$('#size').addEventListener('input', e => { S.size = +e.target.value; $('#sizeV').textContent = S.size; });
+// the slider runs on a curve: sizes 2..6 for fine detail get as much of the track as 50..70
+const sizeFromV = v => Math.round(2 + 68 * Math.pow(Math.max(0, Math.min(100, v)) / 100, 1.6));
+$('#size').addEventListener('input', e => { S.size = sizeFromV(+e.target.value); $('#sizeV').textContent = S.size; });
 $('#relief').addEventListener('input', e => { S.relief = +e.target.value; dirty = true; });
 $('#flow').addEventListener('input', e => { S.flow = +e.target.value; });
 $('#gloss').addEventListener('input', e => { S.gloss = +e.target.value; dirty = true; });
@@ -4104,7 +4107,7 @@ async function unpackProject(blob){
   gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, PW, PH, gl.RGBA, gl.UNSIGNED_BYTE, raw[5]);
   undoStack.length = 0; applySurface(); syncArChips(); syncQualChips(); layout(); dirty = true;
 }
-const APP_VERSION = '1.12.0';
+const APP_VERSION = '1.12.1';
 { const v = document.getElementById('verNote'); if (v) v.textContent = 'Seshat v' + APP_VERSION; }
 const IDBX = {
   db: null,
