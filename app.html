@@ -886,6 +886,7 @@ uniform float uUseRes;
 uniform float uPlow;
 uniform float uGap;
 uniform float uPress;
+uniform float uGlaze;
 layout(location=0) out vec4 o0;
 layout(location=1) out vec4 o1;
 float hash11(float p){ p = fract(p*0.1031); p *= p + 33.33; p *= p + p; return fract(p); }
@@ -1035,11 +1036,12 @@ void main(){
   // so the canvas never shows through as a grey haze over the painting
   float dcC = dc * mix(0.6, 1.0, touch);
   dc *= mix(0.3, 1.0, touch) * max(0.25, 1.0 + uTexInf * 0.9 * (twv - 0.55));
-  float dv = dc * sat;                                    // height gain is limited on thick paint, colour coverage is not
-  float wetvol = min(h1, 0.25) * smoothstep(0.03, 0.45, w1); // the brush only works the top skin of wet paint
+  float dv = dc * sat * (1.0 - 0.8 * uGlaze);             // height gain is limited on thick paint, colour coverage is not
+  // the brush only works the top skin of wet paint; a detail glaze barely works into it at all: it lies on top
+  float wetvol = min(h1, 0.25) * smoothstep(0.03, 0.45, w1) * (1.0 - 0.93 * uGlaze);
   float mixw = dcC / (dcC + wetvol * 0.3 + 0.0004);
   vec3 cmix = mixKM(c1, brushCol, mixw);
-  float cover = 1.0 - exp(-dcC * 36.0);
+  float cover = 1.0 - exp(-dcC * 36.0 * (1.0 + 1.5 * uGlaze));
   vec3 c2 = mix(c1, cmix, cover);
   float h2 = h1 + dv;
   float matW = cover * mixw * (1.0 - uUseCarry);
@@ -1056,7 +1058,8 @@ void main(){
   float wetN = smoothstep(0.03, 0.45, max(w1, step(0.0005, dc)));
   float lv = uLevel * m * act * wetN * mix(1.0, contact, 0.5) * nzMask;
   float patEff = 1.0 + (pat - 1.0) * uGroove / (1.0 + 2.5 * Hm);
-  float h3 = mix(h2, Hm * patEff, lv);
+  float hT = mix(Hm * patEff, Hm + (pat - 1.0) * 0.1 * uGroove, uGlaze);   // a thin layer still carries fine bristle grooves
+  float h3 = mix(h2, hT, lv);
 
   float mCore = m * (1.0 - smoothstep(PL0 - 0.1, PL0, aq));
   float lost = plowOut(h0, w0, mCore);
@@ -2430,6 +2433,9 @@ const TOOLS = {
   // levelling the ridges, so blocky patches melt into soft gradients (works while the paint is still wet)
   smudge:T({bristle:0.12, flow:0.16, smear:1, level:0.8, blur:0.8, edge:0.15, cMin:0.72, nMul:1.6, sizeMul:1.45, drain:0, carry:1, plow:0, gap:0.02, sp:0.12}),
   streak:T({shape:1, ext:0.95, bristle:1, carry:1, flow:0.2, smear:0.85, level:0.3, blur:0.12, nMul:1, cMin:0.5, sizeMul:1.5, drain:0, sp:0.1, plow:0.3, gap:0.08}),
+  // Detail: a thin, true-coloured layer for fine work. It lies on top of the wet paint instead of churning it,
+  // keeps no ridges, picks nothing up from the canvas, yet still shows fine bristle grooves
+  detail:T({glaze:1, bristle:0.85, flow:0.9, smear:0.04, level:0.4, nMul:1.7, cMin:0.82, edge:0.72, sizeMul:0.75, sp:0.12, drain:0.12, pick:0, plow:0, gap:0.12, vary:0}),
   sharp: T({bristle:0,    flow:1,   smear:0.12, level:0.85, cMin:1,    edge:0.97, sizeMul:0.9,  sp:0.1,  drain:0.9, pick:0.21, plow:0.4, gap:0.14, vary:0.25}),
   knife: T({shape:1, ext:0.6, flow:0.6, smear:0.6, level:0.8, sizeMul:1.25, drain:0.45, carry:1, plow:1, gap:0.03}),
   swirl: T({stir:0.14, sizeMul:1.2, drain:0, sp:0.12}),
@@ -2536,6 +2542,7 @@ function stamp(x, y, dx, dy, step, load, R, tool, flow, seed, mdx, mdy){
   gl.uniform1f(u.uPlow, tool.plow || 0);
   gl.uniform1f(u.uGap, ((tool.gap != null ? tool.gap : 0.12) + (tool.carry ? 0 : 0.22 * load)) * STK.gapMul);
   gl.uniform1f(u.uPress, STK.press);
+  gl.uniform1f(u.uGlaze, tool.glaze || 0);
   gl.uniform1f(u.uSatK, tool.satK != null ? tool.satK : S.satK);
   gl.uniform1f(u.uMetal, S.mat.metal); gl.uniform1f(u.uGlossMod, S.mat.gm + (tool.gm || 0)); gl.uniform1f(u.uFlake, S.mat.flake);
   gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, CAR.t[CAR.c]);
@@ -3704,6 +3711,7 @@ buildSurface(); applySurface();
 const IC = {
   brush:'<path d="m9.06 11.9 8.07-8.06a2.85 2.85 0 1 1 4.03 4.03l-8.06 8.08"/><path d="M7.07 14.94c-1.66 0-3 1.35-3 3.02 0 1.33-2.5 1.52-2 2.02 1.08 1.1 2.49 2.02 4 2.02 2.2 0 4-1.8 4-4.04a3.01 3.01 0 0 0-3-3.02z"/>',
   streak:'<path d="M3 8c6-4 12-4 18 0M3 12.5c6-4 12-4 18 0M3 17c6-4 12-4 18 0"/>',
+  detail:'<path d="M21 3 12.2 11.8"/><path d="M12.2 11.8c-1.3.1-2.4.9-3.2 2.1L3 21l7.1-6c1.2-.8 2-1.9 2.1-3.2z"/>',
   smudge:'<path d="m11 11.5 7.6-7.6a2.2 2.2 0 1 1 3.1 3.1L14.1 14.6"/><path d="M11 11.5a3 3 0 0 1 3.1 3.1c-.5 2-2.6 2.9-4.6 2.4"/><path d="M2.5 21c2.2-2.4 4.4-3.4 7.4-3.9" stroke-dasharray="2 2.2"/><path d="M2 16.5c1.6-1.6 3.4-2.5 5.5-2.9" stroke-dasharray="1.6 2.4" opacity=".6"/>',
   sharp:'<path d="M20 4 12 12"/><path d="M12 12 6 13 3 21l8-3z"/>',
   tube:'<path d="M7 3h10l-1 8H8z"/><path d="M9.5 11l.8 3h3.4l.8-3"/><path d="M12 14v2.2"/><path d="M7.5 21c0-2.6 9-2.6 9 0 0 1-9 1-9 0z"/><path d="M10 18.4c1-1.2 3-1.2 4 0"/>',
@@ -3724,7 +3732,7 @@ const IC = {
 IC.classic = '<path d="M21 3 12.6 11.4"/><path d="m11.2 10 2.8 2.8"/><circle cx="8.2" cy="15.8" r="4.2"/>';
 const svgI = k => '<svg viewBox="0 0 24 24" aria-hidden="true">' + IC[k] + '</svg>';
 const CATS = [
-  {id:'acr', ar:'Brushes', tools:[['tube','Paste tube'], ['brush','Round'], ['classic','Classic round'], ['sharp','Sharp'], ['soft','Soft'], ['flat','Flat'], ['streak','Wet blend'], ['smudge','Smudge']]},
+  {id:'acr', ar:'Brushes', tools:[['tube','Paste tube'], ['brush','Round'], ['classic','Classic round'], ['sharp','Sharp'], ['detail','Detail'], ['soft','Soft'], ['flat','Flat'], ['streak','Wet blend'], ['smudge','Smudge']]},
   {id:'knife', ar:'Knives', tools:[['knife','Knife'], ['blend','Blender'], ['swirl','Swirl']]},
   {id:'wc', ar:'Watercolour', tools:[['water','Wash'], ['fine','Fine'], ['drywc','Dry wash'], ['wbrush','Water brush'], ['blot','Blotter']]},
   {id:'util', ar:'Tools', tools:[['pencil','Pencil'], ['eyedrop','Picker'], ['erase','Eraser']]}
@@ -4096,7 +4104,7 @@ async function unpackProject(blob){
   gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, PW, PH, gl.RGBA, gl.UNSIGNED_BYTE, raw[5]);
   undoStack.length = 0; applySurface(); syncArChips(); syncQualChips(); layout(); dirty = true;
 }
-const APP_VERSION = '1.11.2';
+const APP_VERSION = '1.12.0';
 { const v = document.getElementById('verNote'); if (v) v.textContent = 'Seshat v' + APP_VERSION; }
 const IDBX = {
   db: null,
@@ -4873,7 +4881,7 @@ cv.addEventListener('pointercancel', mixEnd, true);
 
 /* ================= mixing table: a palette lying on the table behind the canvas (moves and zooms with it) ================= */
 const TBL = {on:false, vis:false, u:1.38, v:0.6, w:0.62, ar:768 / 960, saved:null, drawing:false};
-const T2M = {streak:'mblend', smudge:'mblend', tube:'mbrush', sharp:'mbrush', brush:'mbrush', soft:'mbrush', flat:'mbrush', water:'mbrush', fine:'mbrush', drywc:'mbrush', wbrush:'mbrush', blot:'mclean', pencil:'mbrush', knife:'mknife', blend:'mblend', swirl:'mstir', eyedrop:'pick', erase:'mclean'};
+const T2M = {streak:'mblend', smudge:'mblend', detail:'mbrush', tube:'mbrush', sharp:'mbrush', brush:'mbrush', soft:'mbrush', flat:'mbrush', water:'mbrush', fine:'mbrush', drywc:'mbrush', wbrush:'mbrush', blot:'mclean', pencil:'mbrush', knife:'mknife', blend:'mblend', swirl:'mstir', eyedrop:'pick', erase:'mclean'};
 function tblScreen(){
   const z = V.z, lx = (TBL.u - 0.5) * rc.w * z, ly = (TBL.v - 0.5) * rc.h * z, c = Math.cos(V.rot), sn = Math.sin(V.rot);
   const w = TBL.w * rc.w * z;
@@ -5151,7 +5159,7 @@ $('#csStrip').addEventListener('click', () => { addToSlots(S.hex); toast('Added 
   const ic = (d) => '<svg viewBox="0 0 24 24">' + d + '</svg>';
   const sec = (icon, title, items) => '<details><summary>' + ic(icon) + title + '</summary><ul>' + items.map(i => '<li>' + i + '</li>').join('') + '</ul></details>';
   $('#infoSheet').innerHTML = '<div class="in"><h3>Features &amp; help</h3><p class="lead">A pocket studio for acrylic, watercolour and pencil with real-time lighting.</p>' +
-  sec(IC.brush, 'Acrylic brushes', ['<b>Paste tube</b>: tap to squeeze a dollop, keep holding to squeeze more, drag while pressing to pipe a ribbon of paint.', '<b>Round, Classic round, Sharp, Soft, Flat, Wet blend</b> – <b>Sharp</b> gives crisp clean edges, <b>Soft</b> lays smooth even colour, <b>Flat</b> paints a wide blade, <b>Wet blend</b> drags and blends the wet paint already on the canvas, <b>Smudge</b> softens it: lay the colours, then stroke over the edges while the paint is wet and they melt into smooth gradients.', '<b>Brush studio</b> (sliders icon next to the size) edits the selected brush: load, flow, smear, bristles, edge, noise and more. Changes are remembered.', '<b>Impasto lighting</b>: thick paint casts real highlights and shadows. Change the light with the pad (top right).', '<b>Relief, texture, grooves, gloss</b> live in Settings → Look. Presets: Impasto, Oil, Matte.']) +
+  sec(IC.brush, 'Acrylic brushes', ['<b>Paste tube</b>: tap to squeeze a dollop, keep holding to squeeze more, drag while pressing to pipe a ribbon of paint.', '<b>Round, Classic round, Sharp, Detail, Soft, Flat, Wet blend</b> – <b>Sharp</b> gives crisp clean edges, <b>Detail</b> lays a thin layer of true colour for fine work: it sits on top of the wet paint without churning or muddying it, leaves no ridges, and still shows fine bristle grooves, <b>Soft</b> lays smooth even colour, <b>Flat</b> paints a wide blade, <b>Wet blend</b> drags and blends the wet paint already on the canvas, <b>Smudge</b> softens it: lay the colours, then stroke over the edges while the paint is wet and they melt into smooth gradients.', '<b>Brush studio</b> (sliders icon next to the size) edits the selected brush: load, flow, smear, bristles, edge, noise and more. Changes are remembered.', '<b>Impasto lighting</b>: thick paint casts real highlights and shadows. Change the light with the pad (top right).', '<b>Relief, texture, grooves, gloss</b> live in Settings → Look. Presets: Impasto, Oil, Matte.']) +
   sec('<path d="M5 5v14" opacity=".45"/><path d="M9.7 5v14"/><path d="M14.3 5v14" opacity=".6"/><path d="M19 5v14" opacity=".85"/>', 'Colour variation &amp; mixed loads', ['The <b>striped button</b> under your colour sets how streaky the brush load is. At 0 every stroke is one clean colour; higher values give lighter and deeper streaks and keep a little of the last colour.', 'Pick from the <b>palette on the table</b> where colours are only half mixed and the brush takes up the streaks under it. The ring shows what it will take, and the colour square turns striped.', 'Each brush keeps its own setting; the same slider is in <b>Brush Studio</b>.']) +
   sec(IC.knife, 'Knives &amp; blending', ['<b>Palette knife</b> picks paint up in strands and drags it, leaving ridges.', '<b>Blender</b> softens and mixes wet paint without adding new colour.', '<b>Swirl</b> twists the paint around the touch point for marbled, organic mixing.']) +
   sec(IC.water, 'Watercolour', ['<b>Wash, Fine, Dry, Water brush, Blotter</b> – pigment travels through water, settles into paper texture and darkens at the edges as it dries.', '<b>Gravity pad / phone tilt</b> makes wet paint run downhill.', 'Paper type changes absorbency and grain (Surface).', 'Drying speed is in Settings → Drying.']) +
