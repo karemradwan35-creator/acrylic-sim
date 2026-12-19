@@ -1982,8 +1982,10 @@ vec3 soft(vec3 x){ return mix(x, 0.85 + 0.15 * (1.0 - exp(-(x - 0.85) / 0.15)), 
 /* ageing (render mode): craquelure, drying wrinkles, yellowed varnish and grime, like an old oil painting */
 vec2 hash22(vec2 p){ return vec2(hash21(p), hash21(p + 17.31)); }
 // one order of cracks: a jittered cell network, each island bounded by the cracks between neighbouring cells.
-// x = crack line (0..1), y = relief (groove in the crack, island rims curling up), z = edge distance
-vec3 craqLayer(vec2 p, float amt, float w, float aa, float seed){
+// Real craquelure is a hairline: the crack itself is far thinner than a pixel at normal viewing, and what you
+// mostly see is the relief: the paint islands curl up at their rims, so one lip catches the light and the other
+// falls into shadow. x = crack line coverage (0..1), y = relief, z = edge distance (all in cell units)
+vec3 craqLayer(vec2 p, float amt, float w, float aa, float rim, float seed){
   vec2 ip = floor(p), fp = fract(p);
   float d1 = 9.0, d2 = 9.0;
   vec2 r1 = vec2(0.0), r2 = vec2(1.0), c1 = vec2(0.0), c2 = vec2(1.0);
@@ -1997,12 +1999,13 @@ vec3 craqLayer(vec2 p, float amt, float w, float aa, float seed){
   float e = dot(0.5 * (r1 + r2), normalize(r2 - r1 + 1e-5));
   // every crack (pair of islands) gets its own threshold: few open at low amounts, all of them at full
   float eh = fract(hash21(c1 + c2 + seed * 1.7) + 0.37 * hash21(abs(c1 - c2) * 3.1 + seed));
-  float str = smoothstep(eh - 0.12, eh + 0.12, amt * 1.3 - 0.12) * (0.6 + 0.4 * hash21(c1 * 1.3 + c2 * 0.7 + seed));
-  float thin = clamp(w / max(aa, 1e-4) * 1.3, 0.3, 1.0);      // a crack thinner than a pixel is drawn fainter, not wider
-  float line = str * thin * (1.0 - smoothstep(w * 0.5, w * 0.5 + aa, e));
-  float groove = 1.0 - smoothstep(0.0, w * 1.7 + aa, e);
-  float cup = 1.0 - smoothstep(0.0, 0.42, e); cup *= cup;
-  return vec3(line, str * (cup * 0.45 - groove * 0.6), e);
+  float str = smoothstep(eh - 0.12, eh + 0.12, amt * 1.3 - 0.12) * (0.65 + 0.35 * hash21(c1 * 1.3 + c2 * 0.7 + seed));
+  // a box of width w seen through a pixel of width aa: thinner than a pixel means fainter, never wider
+  float line = str * clamp((0.5 * (w + aa) - e) / aa, 0.0, 1.0) * min(1.0, w / aa);
+  float lip = exp(-e / rim);                                    // the island rim lifting at the crack
+  float gw = max(w * 1.5, aa);
+  float groove = (1.0 - smoothstep(0.0, gw, e)) * min(1.0, w * 1.5 / aa);
+  return vec3(line, str * (lip - 1.3 * groove), e);
 }
 // relief added by ageing (same units as paint height) and the crack line under it
 float ageH(vec2 uv, float pix, out float ln){
@@ -2010,19 +2013,22 @@ float ageH(vec2 uv, float pix, out float ln){
   ln = 0.0;
   float hgt = 0.0;
   if (uCrack > 0.001) {
-    float S = mix(46.0, 9.0, uCrackSz);
+    float S = mix(80.0, 12.0, uCrackSz);                         // islands across the canvas height
     vec2 q = p * S * vec2(1.0, 1.1);
     q += (vec2(vnoise(q * 0.3 + 4.1 + uAgeSeed), vnoise(q * 0.3 + 9.7 - uAgeSeed)) - 0.5) * 1.3;
-    q += (vec2(vnoise(q * 3.3 + 1.7), vnoise(q * 3.3 + 6.2)) - 0.5) * 0.17;
-    float aa = pix * S * 1.2;
-    float w = (0.0011 * S + 0.012) * (0.75 + 0.5 * uCrack);
-    vec3 a = craqLayer(q, uCrack, w, aa, uAgeSeed);
+    q += (vec2(vnoise(q * 3.3 + 1.7), vnoise(q * 3.3 + 6.2)) - 0.5) * 0.16;
+    q += (vec2(vnoise(q * 11.0 + 5.3), vnoise(q * 11.0 + 2.9)) - 0.5) * 0.045;   // the jagged, zig-zag run of a real crack
+    float aa = pix * S;
+    float w = 0.016 + 0.016 * uCrack;                             // a hairline: about 1/40 of an island
+    // lip height scaled to the island size, so the rims read as the same small bump at any crack size
+    float A = 0.0036 * uSize.y / S * smoothstep(0.0, 0.2, uCrack);
+    vec3 a = craqLayer(q, uCrack, w, aa, 0.07, uAgeSeed);
     float amt2 = clamp((uCrack - 0.3) / 0.7, 0.0, 1.0);
     vec2 q2 = q * 2.35 + 11.3;
-    q2 += (vec2(vnoise(q2 * 2.9 + 3.3), vnoise(q2 * 2.9 + 8.8)) - 0.5) * 0.22;
-    vec3 b = craqLayer(q2, amt2 * 0.95, w * 1.5, aa * 2.35, uAgeSeed + 5.0);
-    ln = max(a.x, b.x * 0.72);
-    hgt += (a.y + b.y * 0.45) * 0.022 * smoothstep(0.0, 0.2, uCrack);
+    q2 += (vec2(vnoise(q2 * 2.9 + 3.3), vnoise(q2 * 2.9 + 8.8)) - 0.5) * 0.2;
+    vec3 b = craqLayer(q2, amt2 * 0.95, w * 1.6, aa * 2.35, 0.07, uAgeSeed + 5.0);
+    ln = max(a.x, b.x * 0.6);
+    hgt += A * (a.y + b.y * 0.35 / 2.35);
   }
   if (uWrink > 0.001) {
     // drying wrinkles: a fine skin of meandering ridges
@@ -4086,7 +4092,7 @@ async function unpackProject(blob){
   gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, PW, PH, gl.RGBA, gl.UNSIGNED_BYTE, raw[5]);
   undoStack.length = 0; applySurface(); syncArChips(); syncQualChips(); layout(); dirty = true;
 }
-const APP_VERSION = '1.11.0';
+const APP_VERSION = '1.11.1';
 { const v = document.getElementById('verNote'); if (v) v.textContent = 'Seshat v' + APP_VERSION; }
 const IDBX = {
   db: null,
@@ -4484,7 +4490,7 @@ $('#rSave').addEventListener('click', () => {
   $('#' + id).addEventListener('input', e => { RS[k] = +e.target.value; dirty = true; }));
 // Age: cracks, wrinkles, yellowed varnish and grime, so the painting looks centuries old
 const AGE_IN = [['rCrack','crack'],['rCrackSz','crackSz'],['rWrink','wrink'],['rVarn','varn'],['rGrime','grime']];
-const AGE_P = [{crack:0, wrink:0, varn:0, grime:0}, {crack:0.45, crackSz:0.4, wrink:0.2, varn:0.35, grime:0.25}, {crack:0.85, crackSz:0.45, wrink:0.35, varn:0.6, grime:0.5}];
+const AGE_P = [{crack:0, wrink:0, varn:0, grime:0}, {crack:0.45, crackSz:0.4, wrink:0.2, varn:0.35, grime:0.25}, {crack:0.85, crackSz:0.45, wrink:0.35, varn:0.7, grime:0.5}];
 function ageChips(i){ document.querySelectorAll('#rAgeP button').forEach(b => b.classList.toggle('on', +b.dataset.p === i)); }
 AGE_IN.forEach(([id, k]) => $('#' + id).addEventListener('input', e => { RS[k] = +e.target.value; ageChips(-1); dirty = true; }));
 $('#rAgeP').addEventListener('click', e => {
