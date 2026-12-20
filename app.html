@@ -1514,8 +1514,10 @@ void main(){
   o1 = texelFetch(uT1, ip, 0);
 }`;
 
-/* acrylic drying + flow. Thin paint dries fast, thick impasto slowly; the film shrinks a little as water
-   leaves; while wet, paint slumps under its own weight unless its stiffness (yield stress) holds it up.
+/* acrylic drying + flow. Thin paint dries fast, thick impasto slowly; while wet, paint slumps under its own
+   weight unless its stiffness (yield stress) holds it up. Paint keeps the height it was laid at: the canvas holds
+   one height per texel, so a drying shrink would shrink the whole column under a fresh stroke (the old, already
+   dry layers too) and every stroke painted over dry paint would sink into a dark-rimmed groove as it dried.
    Flow between two texels is driven by the wetness of the higher (source) one, so paint is moved, never made. */
 const FS_STEP = `#version 300 es
 precision highp float;
@@ -1556,7 +1558,6 @@ void main(){
   // thin films dry quickly, a thick dollop takes several times longer
   float rate = 1.0 / (0.35 + 1.6 * clamp(h, 0.0, 3.0));
   float w1 = max(w - uDec * rate, 0.0);
-  h -= h * 0.14 * (w - w1);
   o0 = vec4(c, h);
   o1 = vec4(w1, b.g, b.b, b.a);
 }`;
@@ -4107,7 +4108,7 @@ async function unpackProject(blob){
   gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, PW, PH, gl.RGBA, gl.UNSIGNED_BYTE, raw[5]);
   undoStack.length = 0; applySurface(); syncArChips(); syncQualChips(); layout(); dirty = true;
 }
-const APP_VERSION = '1.12.1';
+const APP_VERSION = '1.12.2';
 { const v = document.getElementById('verNote'); if (v) v.textContent = 'Seshat v' + APP_VERSION; }
 const IDBX = {
   db: null,
