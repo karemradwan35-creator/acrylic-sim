@@ -3301,7 +3301,7 @@ new ResizeObserver(layout).observe(bar);
 
 /* ---------- brush input (finger, mouse, stylus) ---------- */
 let strokeT0 = 0, picking = false, pickHex = null;
-let drawing = false, pid = null, last = null, dir = {x:0, y:1}, hasDir = false, load = 1, seed = 0;
+let drawing = false, pid = null, last = null, dir = {x:0, y:1}, hasDir = false, load = 1, seed = 0, strokeLen = 0, lastDrawT = 0;
 let pen = false, pr = 1, tiltF = 1, eraserTemp = false, lastPen = 0;
 const ring = $('#ring');
 const activeTool = () => eraserTemp ? TOOLS.erase : TOOLS[S.tool];
@@ -3442,13 +3442,18 @@ function moveTo(p){
   const n = Math.floor(dist / step);
   for (let k = 1; k <= n; k++) doStamp(last.x + ux * step * k, last.y + uy * step * k, step);
   last = {x:last.x + ux * step * n, y:last.y + uy * step * n};
+  strokeLen += step * n;
   touchTimers();
 }
 // brush lift-off: the last stamps fade out along the stroke so the end tapers softly instead of stopping on a hard, ragged edge
 function liftTail(){
   const t = activeTool();
   if (!hasDir || !last || t.pencil || t.tube || t.carry || t.mode > 0.5 || t.stir || t.eyedrop) return;
-  const sR = spR(), sp = Math.max(Math.min(1.5, sR * 0.5), sR * (t.sp || 0.2) * spMul()), n = S.q === 2 ? 9 : S.q === 1 ? 7 : 5;
+  const sR = spR(), sp = Math.max(Math.min(1.5, sR * 0.5), sR * (t.sp || 0.2) * spMul());
+  // the lift-off tail belongs to a moving brush: a tap or a dab (only finger jitter) leaves none, and a tail is
+  // never longer than a third of the stroke, so a light touch cannot flick out a long sharp line
+  const n = Math.min(S.q === 2 ? 9 : S.q === 1 ? 7 : 5, Math.floor(strokeLen * 0.33 / sp));
+  if (n < 1 || strokeLen < sR * 1.5) return;
   const sv = {x:last.x, y:last.y};
   for (let k = 1; k <= n; k++) {
     tailK = Math.pow(1 - k / (n + 1), 1.6);
@@ -3462,7 +3467,12 @@ cv.addEventListener('pointerdown', e => {
   if (e.pointerType === 'mouse' && e.button !== 0 && e.button !== 5) return;
   if (e.pointerType === 'pen') lastPen = performance.now();
   if (e.pointerType === 'touch' && performance.now() - lastPen < 1200) return;   // palm rejection
-  if (drawing) return;
+  if (drawing) {
+    // a new contact while a stroke is still open: if that stroke is stale (its lift was lost), close it here
+    // instead of joining the two touches with a straight line; a second finger during a live stroke is a gesture
+    if (e.pointerType !== 'touch' || performance.now() - lastDrawT > 350) endStroke({pointerId: pid}, true);
+    else return;
+  }
   const p = toTex(e); if (!p.inside) return;
   pen = e.pointerType === 'pen';
   eraserTemp = pen && (e.button === 5 || (e.buttons & 32) === 32);
@@ -3479,8 +3489,8 @@ cv.addEventListener('pointerdown', e => {
     resPass(p.x, p.y, curR(), true, dir.x, dir.y, dir.x, dir.y, 1, 0, vy, RESMEM.tool === S.tool ? Math.min(0.55, 0.9 * vy) : 0);
     RESMEM.tool = S.tool;
   }
-  drawing = true; pid = e.pointerId; strokeT0 = performance.now(); cv.setPointerCapture(pid);
-  load = 1; seed = Math.random() * 100; hasDir = false; last = {x:p.x, y:p.y}; smPt = {x:p.x, y:p.y}; smRaw = p;
+  drawing = true; pid = e.pointerId; strokeT0 = lastDrawT = performance.now(); cv.setPointerCapture(pid);
+  load = 1; seed = Math.random() * 100; hasDir = false; strokeLen = 0; last = {x:p.x, y:p.y}; smPt = {x:p.x, y:p.y}; smRaw = p;
   doStamp(p.x, p.y, 0);
   touchTimers();
   hideToast();
@@ -3492,15 +3502,23 @@ cv.addEventListener('pointermove', e => {
   if (drawing && pen && e.pointerId === pid) { if (ring.style.display !== 'none') ring.style.display = 'none'; }
   else updateRing(e);
   if (!drawing || e.pointerId !== pid) return;
+  // a stylus or mouse that is no longer touching (its lift was never reported) must not keep painting while it
+  // hovers: that dragged a long straight line after a light touch
+  if (e.pointerType !== 'touch' && (e.buttons & 33) === 0) { endStroke(e, true); return; }
+  lastDrawT = performance.now();
   const evs = (e.getCoalescedEvents && e.getCoalescedEvents()) || [];
   const list = evs.length ? evs : [e];
-  for (const ev of list) { if (pen) readPen(ev); const q = toTex(ev); trackSpeed(q, ev.timeStamp); smoothMove(q); }
+  for (const ev of list) {
+    if (pen && ev.pressure === 0) continue;                 // a hover sample folded into the move: not a contact
+    if (pen) readPen(ev); const q = toTex(ev); trackSpeed(q, ev.timeStamp); smoothMove(q);
+  }
 });
-function endStroke(e){
+function endStroke(e, noTail){
   if (picking && e.pointerId === pid) { picking = false; finishPick(); return; }
   if (!drawing || e.pointerId !== pid) return;
-  if (smRaw) { moveTo(smRaw); smRaw = null; }
-  liftTail();
+  if (smRaw && !noTail) moveTo(smRaw);
+  smRaw = null;
+  if (!noTail) liftTail();
   drawing = false; eraserTemp = false;
   try { cv.releasePointerCapture(pid); } catch (_) {}
   touchTimers();
@@ -4146,7 +4164,7 @@ async function unpackProject(blob){
   gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, PW, PH, gl.RGBA, gl.UNSIGNED_BYTE, raw[5]);
   undoStack.length = 0; applySurface(); syncArChips(); syncQualChips(); layout(); dirty = true;
 }
-const APP_VERSION = '1.13.0';
+const APP_VERSION = '1.13.1';
 { const v = document.getElementById('verNote'); if (v) v.textContent = 'Seshat v' + APP_VERSION; }
 const IDBX = {
   db: null,
