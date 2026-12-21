@@ -1,4 +1,4 @@
-const VERSION = '1.12.2';
+const VERSION = '1.13.0';
 const CACHE = 'seshat-' + VERSION;
 const ASSETS = ['./', './index.html', './app.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS.map(u => new Request(u, {cache: 'reload'})))).then(() => self.skipWaiting())); });

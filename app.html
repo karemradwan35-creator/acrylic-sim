@@ -537,6 +537,8 @@ body:has(#sheet:not([hidden])) #lmBtn,body:has(.sheet:not([hidden])) #lmBtn{visi
 .perf .perfbox{flex:1;min-width:0}.perftrack{position:relative;height:10px;border-radius:6px;background:linear-gradient(90deg,#35c76f 0%,#e6c94a 55%,#e5533d 100%);opacity:.9}
 .perftrack i{position:absolute;top:50%;left:0;width:16px;height:16px;border-radius:50%;background:#fff;border:3px solid #35c76f;transform:translate(-50%,-50%);transition:left .35s ease,border-color .35s ease;box-shadow:0 1px 4px rgba(0,0,0,.4)}
 .perftxt{display:flex;justify-content:space-between;gap:8px;margin-top:6px;font-size:12.5px}.perftxt span{opacity:.65}
+/* interference (aurora) swatches: body colour sliding into its flip colour under a pearly sheen */
+.iri,.dab.iri,.psd.iri,.cgrid button.iri,.scrollrow button.dab.iri{background:radial-gradient(34% 24% at 30% 22%,rgba(255,255,255,.9),rgba(255,255,255,0) 72%),linear-gradient(118deg,rgba(255,255,255,0) 38%,rgba(255,255,255,.35) 48%,rgba(255,255,255,0) 58%),linear-gradient(140deg,var(--f) 0%,var(--c) 34%,var(--c) 52%,var(--f2) 74%,var(--f) 100%)}
 /* polished-metal swatches: bright specular, dark reflection band, own hue kept; works in every palette */
 .metal,.dab.metal,.psd.metal,.cgrid button.metal,.scrollrow button.dab.metal{background:radial-gradient(34% 24% at 30% 22%,rgba(255,255,255,.95),rgba(255,255,255,0) 72%),linear-gradient(118deg,rgba(255,255,255,0) 40%,rgba(255,255,255,.5) 47%,rgba(255,255,255,0) 54%),radial-gradient(circle at 50% 50%,rgba(0,0,0,0) 58%,rgba(0,0,0,.34) 100%),linear-gradient(150deg,var(--m3,#fff) 0%,var(--m1) 14%,var(--c) 30%,var(--m2) 47%,var(--c) 60%,var(--m1) 76%,var(--c) 92%,var(--m2) 100%)}
 .glitter,.dab.glitter,.psd.glitter,.cgrid button.glitter{background:radial-gradient(circle at 22% 30%,#fff 0 1.3px,transparent 2.2px),radial-gradient(circle at 68% 24%,#fff 0 1px,transparent 2px),radial-gradient(circle at 52% 66%,#fff 0 1.4px,transparent 2.4px),radial-gradient(circle at 80% 72%,#fff 0 1px,transparent 2px),radial-gradient(circle at 30% 78%,#fff 0 1px,transparent 2px),radial-gradient(34% 24% at 30% 22%,rgba(255,255,255,.9),rgba(255,255,255,0) 72%),radial-gradient(circle at 50% 50%,rgba(0,0,0,0) 58%,rgba(0,0,0,.3) 100%),linear-gradient(150deg,var(--m3,#fff) 0%,var(--m1) 14%,var(--c) 32%,var(--m2) 50%,var(--c) 66%,var(--m1) 84%,var(--c) 100%)}
@@ -743,6 +745,7 @@ body:has(#sheet:not([hidden])) #lmBtn,body:has(.sheet:not([hidden])) #lmBtn{visi
   <div class="cs-sec">SKIN</div><div class="cgrid" id="csSkin"></div>
   <div class="cs-sec">TUBES</div><div class="cgrid" id="csTube"></div>
   <div class="cs-sec">METALLIC &amp; GLOSSY</div><div class="cgrid" id="csMet"></div>
+  <div class="cs-sec">PEARL &amp; AURORA (COLOUR-SHIFT)</div><div class="cgrid" id="csPearl"></div>
   <div class="cs-sec">GLOW (NEON)</div><div class="cgrid" id="csGlow"></div>
 </div>
 <div id="infoSheet" class="sheet" hidden></div>
@@ -1070,7 +1073,7 @@ void main(){
   if (rimAdd > 0.0) { w2 = max(w2, rimB.r); mt2 = mix(mt2, rimB.g, wr); gm2 = mix(gm2, rimB.b, wr); fk2 = mix(fk2, 1.0 - rimB.a, wr); }
   float keepF = smoothstep(mix(0.0015, 0.004, uMixStyle), mix(0.008, 0.02, uMixStyle), h3);
   o0 = vec4(clamp(mix(uBase, c2, keepF), 0.003, 0.997), clamp(h3 * keepF, 0.0, 4.0));
-  o1 = vec4(w2, clamp(mt2, -1.0, 1.0), clamp(gm2, -1.0, 1.0), 1.0 - clamp(fk2, 0.0, 1.0));
+  o1 = vec4(w2, clamp(mt2, -1.0, 2.0), clamp(gm2, -1.0, 1.0), 1.0 - clamp(fk2, 0.0, 1.0));   // metal: -1 glow .. 1 metallic .. 2 interference
 }`;
 
 const FS_COPY = `#version 300 es
@@ -1987,6 +1990,12 @@ vec3 soft(vec3 x){ return mix(x, 0.85 + 0.15 * (1.0 - exp(-(x - 0.85) / 0.15)), 
 
 /* ageing (render mode): craquelure, drying wrinkles, yellowed varnish and grime, like an old oil painting */
 vec2 hash22(vec2 p){ return vec2(hash21(p), hash21(p + 17.31)); }
+// rotate a colour around the hue circle (YIQ), keeping its luma: blue -> teal -> green for a positive angle
+vec3 hueRot(vec3 c, float a){
+  float y = dot(c, vec3(0.299, 0.587, 0.114)), i = dot(c, vec3(0.596, -0.274, -0.322)), q = dot(c, vec3(0.211, -0.523, 0.312));
+  float cs = cos(a), sn = sin(a), i2 = i * cs - q * sn, q2 = i * sn + q * cs;
+  return vec3(y + 0.956 * i2 + 0.621 * q2, y - 0.272 * i2 - 0.647 * q2, y - 1.106 * i2 + 1.703 * q2);
+}
 // one order of cracks: a jittered cell network, each island bounded by the cracks between neighbouring cells.
 // Real craquelure is a hairline: the crack itself is far thinner than a pixel at normal viewing, and what you
 // mostly see is the relief: the paint islands curl up at their rims, so one lip catches the light and the other
@@ -2246,6 +2255,7 @@ void main(){
     vec4 t1 = texture(uT1, uv);
     float metal = clamp(t1.g, 0.0, 1.0) * aShow;
     float glow = clamp(-t1.g, 0.0, 1.0) * aShow;      // glow paint is stored as negative metal
+    float iri = clamp(t1.g - 1.0, 0.0, 1.0) * aShow;  // interference (aurora) paint is stored as metal above 1
     float glossMul = clamp(1.0 + t1.b * 1.4, 0.15, 3.0);
     float flake = clamp(1.0 - t1.a, 0.0, 1.0) * aShow;
     // microfacet specular (GGX + Schlick Fresnel): wet / glossy paint gives tight highlights, dry canvas stays matte
@@ -2271,6 +2281,22 @@ void main(){
       mcol += vec3(1.0, 0.98, 0.92) * pow(max(dot(jn, Hh), 0.0), 140.0) * flake * 2.4 * step(0.5, hash21(fcell));
       mcol *= (0.35 + 0.65 * mix(1.0, shadow, 0.8)) * (0.6 + 0.4 * ao);
       diel = mix(diel, mcol * keyCol, metal);
+    }
+    if (iri > 0.01) {
+      // interference pigment: thin coated mica plates reflect a colour that slides round the hue circle with
+      // the angle between light, paint and eye. Flat paint facing you shows the body colour; ridges, stroke
+      // edges and the highlight turn to the flip colour (blue -> teal -> green), and it moves as the light moves
+      float sh = smoothstep(0.88, 0.995, ndh);               // inside the broad sheen lobe of the light
+      float tilt = 1.0 - max(N.z, 0.0);                       // stroke ridges, edges and the walls of the impasto
+      float tf = clamp(0.04 + 0.85 * sh + 2.2 * tilt + 1.4 * (1.0 - max(ndv, 0.0)), 0.0, 1.0);   // and as you tilt the canvas
+      vec3 fl = max(hueRot(base, 1.85 * tf), 0.0);
+      float lf = dot(fl, vec3(0.2126, 0.7152, 0.0722)), lb = dot(base, vec3(0.2126, 0.7152, 0.0722));
+      fl = fl / max(lf, 1e-3) * mix(max(lb, 0.16), 0.5, 0.55);   // the reflected colour stays bright over a dark body
+      vec3 sheen = fl * (envMap(reflect(-V, N), L) * (0.5 + 1.1 * tf) + keyCol * (0.6 * sh + 1.5 * pow(max(ndh, 0.0), 50.0)))
+                 * (0.35 + 0.65 * mix(1.0, shadow, 0.8));
+      sheen *= 1.0 + 1.6 * clamp(1.0 - lb * 5.0, 0.0, 1.0);    // over a dark body the interference colour glows strongest
+      vec3 body = base * (hemi * 0.42 * ao + keyCol * keyD * shadow) * (0.85 - 0.35 * tf);
+      diel = mix(diel, body + sheen, iri);
     }
     if (glow > 0.01) {                                      // emissive paint: lights itself, ignores shadow
       vec3 em = base * 1.45 + vec3(0.05);
@@ -3547,10 +3573,20 @@ const GLOSSY = [
 const GLOWS = [
   ['Neon pink','#ff2d95',-1,0.3,0],['Neon green','#39ff14',-1,0.3,0],['Electric blue','#19b5ff',-1,0.3,0],['Neon orange','#ff7a00',-1,0.3,0],
   ['Neon yellow','#f4ff2a',-1,0.3,0],['Neon purple','#a64dff',-1,0.3,0],['UV cyan','#00ffd5',-1,0.3,0],['Neon red','#ff2a2a',-1,0.3,0]];
+// interference paints: body colour + a flip colour that follows the hue circle (blue->green, purple->teal,
+// green->gold, gold->pink); stored as metal 1.9, so mixed with plain paint they soften to a pearly sheen
+const PEARLS = [
+  ['Aurora blue','#2f4fd0',1.9,0.45,0.2],['Black aurora','#1b1d2a',1.9,0.5,0.25],['Mermaid violet','#7a3fc4',1.9,0.45,0.2],['Aurora green','#2f9a52',1.9,0.45,0.2],
+  ['Turquoise flip','#1fa3a8',1.9,0.45,0.2],['Sunset gold','#d6a032',1.9,0.4,0.25],['Ruby flip','#c8323a',1.9,0.45,0.2],['Interference pearl','#ece6f0',1.8,0.4,0.3]];
 const MATBYHEX = {};
-[...METALS, ...GLOSSY, ...GLOWS].forEach(([n, h, m, g, f]) => { MATBYHEX[h] = {metal:m, gm:g, flake:f}; });
+[...METALS, ...GLOSSY, ...GLOWS, ...PEARLS].forEach(([n, h, m, g, f]) => { MATBYHEX[h] = {metal:m, gm:g, flake:f}; });
 const NAMES = {};
-[SKIN_W, SKIN_C, FACE, TUBES, METALS, GLOSSY, GLOWS].forEach(l => l.forEach(([n, h]) => { NAMES[h] = n; }));
+[SKIN_W, SKIN_C, FACE, TUBES, METALS, GLOSSY, GLOWS, PEARLS].forEach(l => l.forEach(([n, h]) => { NAMES[h] = n; }));
+// the flip colour of an interference paint, for its swatch (same YIQ hue turn as the shader)
+const flipHex = (hex, a = 1.85) => { const n0 = parseInt(hex.slice(1), 16); const r = ((n0 >> 16) & 255) / 255, g = ((n0 >> 8) & 255) / 255, b = (n0 & 255) / 255;
+  const y = 0.299 * r + 0.587 * g + 0.114 * b, i = 0.596 * r - 0.274 * g - 0.322 * b, q = 0.211 * r - 0.523 * g + 0.312 * b, cs = Math.cos(a), sn = Math.sin(a), i2 = i * cs - q * sn, q2 = i * sn + q * cs;
+  let c = [y + 0.956 * i2 + 0.621 * q2, y - 0.272 * i2 - 0.647 * q2, y - 1.106 * i2 + 1.703 * q2].map(v => Math.max(0, v)); const l = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2], tl = Math.max(0.42, y * 1.1);
+  c = c.map(v => Math.min(1, v / Math.max(l, 1e-3) * tl)); return '#' + c.map(v => Math.round(v * 255).toString(16).padStart(2, '0')).join(''); };
 const linToHex = c => '#' + c.map(v => { v = Math.max(0, Math.min(1, v)); v = v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 1 / 2.4) - 0.055; return Math.round(v * 255).toString(16).padStart(2, '0'); }).join('');
 const ksOf = c => c.map(v => { v = Math.min(0.996, Math.max(0.004, v)); const q = 1 - v; return q * q / (2 * v); });
 const mixKMjs = (a, b, t) => { const A = ksOf(a), B = ksOf(b); return A.map((x, i) => { const k = x + (B[i] - x) * t; return (1 + k - Math.sqrt(k * k + 2 * k)) * 0.8 + (a[i] + (b[i] - a[i]) * t) * 0.2; }); };
@@ -3562,7 +3598,8 @@ function markPressed(){
 }
 function matClass(b, hex){
   const mt = MATBYHEX[hex];
-  if (mt && mt.metal < -0.3) { b.classList.add('glowc'); b.style.setProperty('--m1', shadeHex(hex, 0.7)); }
+  if (mt && mt.metal > 1.05) { b.classList.add('iri'); b.style.setProperty('--f', flipHex(hex)); b.style.setProperty('--f2', flipHex(hex, 0.9)); }
+  else if (mt && mt.metal < -0.3) { b.classList.add('glowc'); b.style.setProperty('--m1', shadeHex(hex, 0.7)); }
   else if (mt && mt.metal > 0.3) { b.classList.add('metal'); b.style.setProperty('--m1', shadeHex(hex, 0.55)); b.style.setProperty('--m2', shadeHex(hex, -0.55)); b.style.setProperty('--m3', shadeHex(hex, 0.88)); if (mt.flake > 0.5) b.classList.add('glitter'); }
 }
 function renderStrip(){
@@ -3603,7 +3640,8 @@ function dabEl(name, hex){
   const b = document.createElement('button');
   b.className = 'dab'; b.style.setProperty('--c', hex);
   const mt = MATBYHEX[hex];
-  if (mt && mt.metal < -0.3) { b.classList.add('glowc'); b.style.setProperty('--m1', shadeHex(hex, 0.7)); }
+  if (mt && mt.metal > 1.05) { b.classList.add('iri'); b.style.setProperty('--f', flipHex(hex)); b.style.setProperty('--f2', flipHex(hex, 0.9)); }
+  else if (mt && mt.metal < -0.3) { b.classList.add('glowc'); b.style.setProperty('--m1', shadeHex(hex, 0.7)); }
   else if (mt && mt.metal > 0.3) { b.classList.add('metal'); b.style.setProperty('--m1', shadeHex(hex, 0.55)); b.style.setProperty('--m2', shadeHex(hex, -0.55)); b.style.setProperty('--m3', shadeHex(hex, 0.88)); if (mt.flake > 0.5) b.classList.add('glitter'); }
   else if (mt && mt.gm > 0.4) b.classList.add('plastic');
   else if (mt && mt.gm < -0.4) b.classList.add('matte'); b.dataset.hex = hex; b.title = name;
@@ -4108,7 +4146,7 @@ async function unpackProject(blob){
   gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, PW, PH, gl.RGBA, gl.UNSIGNED_BYTE, raw[5]);
   undoStack.length = 0; applySurface(); syncArChips(); syncQualChips(); layout(); dirty = true;
 }
-const APP_VERSION = '1.12.2';
+const APP_VERSION = '1.13.0';
 { const v = document.getElementById('verNote'); if (v) v.textContent = 'Seshat v' + APP_VERSION; }
 const IDBX = {
   db: null,
@@ -4792,9 +4830,9 @@ document.querySelectorAll('#mixTools [data-mt]').forEach(b => b.addEventListener
   });
 }
 /* colour groups: one place to choose AND mix colours */
-const GROUPS = [['tubes', 'Tubes'], ['skinW', 'Warm skin'], ['skinC', 'Cool skin'], ['face', 'Face'], ['metals', 'Metallic'], ['glossy', 'Glossy'], ['glow', 'Glow'], ['saved', 'Saved'], ['recent', 'Recent'], ['strip', 'Strip'], ['tune', 'Tune']];
+const GROUPS = [['tubes', 'Tubes'], ['skinW', 'Warm skin'], ['skinC', 'Cool skin'], ['face', 'Face'], ['metals', 'Metallic'], ['pearl', 'Pearl & aurora'], ['glossy', 'Glossy'], ['glow', 'Glow'], ['saved', 'Saved'], ['recent', 'Recent'], ['strip', 'Strip'], ['tune', 'Tune']];
 let curGroup = 'tubes';
-const groupList = g => ({tubes:TUBES, skinW:SKIN_W, skinC:SKIN_C, face:FACE, metals:METALS, glossy:GLOSSY, glow:GLOWS, saved:SAVED.map(x => [x.name, x.hex]), recent:RECENT.map(h => [NAMES[h] || 'Colour', h])})[g] || [];
+const groupList = g => ({tubes:TUBES, skinW:SKIN_W, skinC:SKIN_C, face:FACE, metals:METALS, pearl:PEARLS, glossy:GLOSSY, glow:GLOWS, saved:SAVED.map(x => [x.name, x.hex]), recent:RECENT.map(h => [NAMES[h] || 'Colour', h])})[g] || [];
 function setMixTool(name){
   MX.tool = name;
   document.querySelectorAll('#mixTools [data-mt]').forEach(x => x.classList.toggle('on', x.dataset.mt === name));
@@ -5146,6 +5184,7 @@ function buildColorLib(){
   SKIN_W.concat(SKIN_C).forEach(c => $('#csSkin').appendChild(csBtn(c[1], c[0])));
   TUBES.forEach(c => $('#csTube').appendChild(csBtn(c[1], c[0])));
   METALS.concat(GLOSSY).forEach(c => $('#csMet').appendChild(csBtn(c[1], c[0])));
+  PEARLS.forEach(c => $('#csPearl').appendChild(csBtn(c[1], c[0])));
   GLOWS.forEach(c => $('#csGlow').appendChild(csBtn(c[1], c[0])));
 }
 function openColorSheet(){
@@ -5170,7 +5209,7 @@ $('#csStrip').addEventListener('click', () => { addToSlots(S.hex); toast('Added 
   sec('<rect x="3" y="5" width="18" height="14" rx="4"/><circle cx="8" cy="12" r="1.6"/><circle cx="13" cy="9.5" r="1.3"/>', 'Mixing table', ['The <b>table button</b> on the colour strip puts a wooden palette on the table beside your canvas, like a real easel setup. It zooms, pans and rotates together with the canvas.', 'Use any brush with your current colour, the <b>knife</b> or <b>blender</b> to mix, <b>swirl</b> to stir, <b>eraser</b> to clean and the <b>picker</b> to load a mix as your painting colour.', 'Press the button again to hide it and return to your previous view.']) +
   sec('<path d="M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.5 6.6 19.5l1.2-6L3.3 9.3l6.1-.7z"/>', 'Favourite tools &amp; pen hover', ['Tap <b>+</b> under the colour slots to choose any brushes and tools. They are added to the side strip with no limit; scroll the strip if it grows. Hold a favourite to remove it.', 'With a stylus that supports hover, the <b>current tool icon</b> floats next to the brush-size ring before the pen touches the screen.', '<b>Pen pressure</b> (Settings): <b>Light</b> gives a full brush with an ordinary touch, <b>Firm</b> needs a hard press for full size and paint. A palm resting on the screen while the pen paints is ignored.']) +
   sec(IC.pencil, 'Pencil, reference &amp; layers', ['<b>Graphite pencil</b> follows the paper tooth.', '<b>Layers</b>: reference photo, pencil, watercolour and acrylic can be re-ordered, hidden and faded.', '<b>Reference in videos → Hide</b> keeps the reference on your screen while you paint but leaves it out of recorded videos (live and timelapse).', '<b>Import</b> a photo as a reference or extract pencil guide lines from it.', '<b>3D light study</b> (Layers panel): rotate a head or basic form, move the light, pick 3 or 5 value steps, then <b>pin it as a reference</b> under your painting.']) +
-  sec('<circle cx="12" cy="12" r="9"/><circle cx="8.5" cy="10" r="1.2"/><circle cx="12.5" cy="7.5" r="1.2"/><circle cx="16" cy="11" r="1.2"/>', 'Colours', ['<b>Quick strip</b> (left edge) keeps 6 favourite colours. Tap the top swatch to open the <b>colour wheel</b> and the full library: spectrum, neutrals, skin tones, tubes, metallics, glossy and glow (neon) paints.', '<b>Mixing board</b>: paint with tube colours, mix with the knife, then use the result. Mixing uses a pigment model, so blue + yellow gives green, not grey.', '<b>Match mode</b> compares your mix to a target colour and shows the difference.', '<b>Picker</b> samples any colour from your painting.']) +
+  sec('<circle cx="12" cy="12" r="9"/><circle cx="8.5" cy="10" r="1.2"/><circle cx="12.5" cy="7.5" r="1.2"/><circle cx="16" cy="11" r="1.2"/>', 'Colours', ['<b>Quick strip</b> (left edge) keeps 6 favourite colours. Tap the top swatch to open the <b>colour wheel</b> and the full library: spectrum, neutrals, skin tones, tubes, metallics, glossy and glow (neon) paints.', '<b>Pearl &amp; aurora</b> paints are interference colours: flat paint shows the body colour, while ridges, stroke edges and the highlight flip to a second colour (Aurora blue turns green) and the flip moves as you move the light or tilt the canvas in Render mode. Mixed with plain paint they soften to a pearly sheen.', '<b>Mixing board</b>: paint with tube colours, mix with the knife, then use the result. Mixing uses a pigment model, so blue + yellow gives green, not grey.', '<b>Match mode</b> compares your mix to a target colour and shows the difference.', '<b>Picker</b> samples any colour from your painting.']) +
   sec('<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>', 'Surface &amp; light', ['<b>Surface</b>: hot-press, cold-press, rough, kraft, linen, cotton, panel – each with its own grain.', '<b>Ground colour</b> can be changed at any time without erasing paint.', '<b>Light</b>: nine lighting modes (Studio, Daylight, Window, Warm lamp, Golden hour, Raking, Overhead, Blacklight, Spotlight) plus intensity, warmth and shadow strength in Settings. Tap the light ball at the top right to switch mode.', '<b>Glow paints</b> (Colours → Glow) light themselves and spill a halo on the canvas. They look best in Blacklight mode.']) +
   sec('<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="12" cy="12" r="3"/>', 'Render, record &amp; export', ['<b>Render mode</b> tilts the canvas in 3D with depth of field, bloom, vignette, grain and exposure.', 'Render settings → <b>Age</b> makes the painting look centuries old: <b>Cracks</b> (craquelure, with <b>Crack size</b> and <b>New crack pattern</b>), <b>Wrinkles</b> in the paint skin, <b>Yellow varnish</b> and <b>Grime</b>. Try the <b>Old master</b> preset, then tilt the canvas under the light to see the cracked islands catch it. It is only a look: your painting itself is not changed.', '<b>Record</b> (red camera button): <b>Live</b> records in real time, <b>Timelapse</b> speeds your painting up smoothly. Drag the red frame to choose what is filmed, pick a camera move (Orbit, Follow, Action, Blur), video look and quality. The camera is baked into the video, so it cannot be changed afterwards.', '<b>Save as image</b> exports a PNG.', 'Choose canvas ratio (4:5, 1:1, A4, 9:16 …) or a custom size, and a quality level. Ultra looks smoothest but is heavier.']) +
   sec('<path d="M4 4h12l4 4v12H4z"/><path d="M8 4v5h7V4M8 20v-6h8v6"/>', 'Saving &amp; performance', ['Your painting is <b>saved automatically</b> on this device and restored when you reopen the app. Clearing the browser data deletes it, so use <b>Save project</b> in Settings to keep a copy file.', '<b>Open project</b> loads a saved file. The reference image is not stored in it.', 'The <b>Performance</b> meter in Settings shows how smoothly the app runs: green is smooth, red means the device is struggling. Lower the quality or canvas size if it turns red.']) +
